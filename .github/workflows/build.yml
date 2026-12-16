@@ -1,0 +1,40 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          mkdir proj
+          unzip -q "$(ls *.zip | head -1)" -d proj
+          sed -i "s#YOUR_USER/jarvis#${{ github.repository }}#" proj/app/src/main/java/com/bhupendra/jarvis/Updater.kt
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Restore keystore
+        working-directory: proj
+        run: echo "${{ secrets.JARVIS_KEYSTORE_B64 }}" | base64 -d > jarvis.keystore
+      - name: Build
+        working-directory: proj
+        env: { KS_PASS: "${{ secrets.JARVIS_KS_PASS }}" }
+        run: gradle assembleRelease -PverCode=${{ github.run_number }}
+      - name: Make version.json
+        working-directory: proj
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk jarvis.apk
+          SHA=$(sha256sum jarvis.apk | cut -d' ' -f1)
+          echo "{\"versionCode\": ${{ github.run_number }}, \"apkUrl\": \"https://github.com/${{ github.repository }}/releases/download/v${{ github.run_number }}/jarvis.apk\", \"sha256\": \"$SHA\"}" > version.json
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          make_latest: true
+          files: |
+            proj/jarvis.apk
+            proj/version.json
