@@ -9,10 +9,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip project
+        with: { fetch-depth: 0 }
+      - name: Unzip newest project zip
         run: |
+          best=$(for f in *.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -rn | head -1 | cut -d' ' -f2-)
+          echo "Using: $best"
+          unzip -tq "$best" > /dev/null || { echo "ERROR: $best is corrupt. Delete it and upload the zip again."; exit 1; }
           mkdir proj
-          unzip -q "$(ls *.zip | head -1)" -d proj
+          unzip -q "$best" -d proj
           sed -i "s#YOUR_USER/jarvis#${{ github.repository }}#" proj/app/src/main/java/com/bhupendra/jarvis/Updater.kt
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
