@@ -34,8 +34,6 @@ class SetupActivity : Activity() {
         add(Manifest.permission.RECORD_AUDIO); add(Manifest.permission.READ_CONTACTS); add(Manifest.permission.READ_CALL_LOG)
         add(Manifest.permission.CALL_PHONE); add(Manifest.permission.SEND_SMS); if (Build.VERSION.SDK_INT >= 26) add(Manifest.permission.ANSWER_PHONE_CALLS)
         if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        add(Manifest.permission.CAMERA)
-        add(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE)
     }.toTypedArray()
 
     override fun onCreate(b: Bundle?) {
@@ -342,9 +340,13 @@ class SetupActivity : Activity() {
 
         // 2. runtime permissions
         val permsOk = basicPerms.all { granted(it) }
-        section("2. Phone permissions", "Microphone, contacts, calls, SMS, camera and photos. Android permission prompts appear only for permissions that are not already granted.", permsOk, "Grant missing permissions") {
-            val missing = basicPerms.filterNot { granted(it) }.toTypedArray()
-            if (missing.isNotEmpty()) requestPermissions(missing, 7)
+        section("2. Mic, Contacts, Call, SMS", "Required to listen, place calls and send messages.", permsOk, "Grant permission") {
+            requestPermissions(basicPerms, 7)
+        }
+        val mediaPerm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        section("Photos (optional)", "Only needed when you ask Jarvis to share an existing photo. It is not requested automatically at startup.",
+            granted(mediaPerm), "Allow photos") {
+            if (!granted(mediaPerm)) requestPermissions(arrayOf(mediaPerm), 77)
         }
 
         // 3. accessibility

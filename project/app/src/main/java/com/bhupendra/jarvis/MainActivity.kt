@@ -145,6 +145,8 @@ class MainActivity : Activity() {
             }
         }
         Updater.check(this)
+        val mediaPerm = if (android.os.Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (checkSelfPermission(mediaPerm) != PackageManager.PERMISSION_GRANTED && Prefs.apiKey.isNotBlank()) requestPermissions(arrayOf(mediaPerm), 77)
         Brain.warm()
 
         if (Prefs.apiKey.isBlank() || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -222,7 +224,7 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, g: IntArray) {
-        if (rc == 5 && micOk()) talk()
+        if (micOk()) talk()
     }
 
     private fun render() {
