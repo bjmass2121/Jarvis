@@ -443,6 +443,29 @@ class SetupActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         list.addView(routines, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        val routeStats = RouteStats.snapshot()
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        stats.addView(Ui.text(this, "13. Local-first usage", 16f, Ui.TEXT, true))
+        stats.addView(Ui.text(this,
+            if (routeStats.total == 0L) "Abhi koi voice/device command count nahi hui."
+            else "Local: ${routeStats.local} (${routeStats.localPercent}%)   AI: ${routeStats.ai}   Unclassified: ${routeStats.unknown}",
+            15f, Ui.CYAN, true))
+        stats.addView(Ui.text(this,
+            "Sirf is phone par command-routing counts save hote hain; command text upload nahi hota. Ye voice/device commands ka estimate hai, AI Chat ka count isme shamil nahi.",
+            13f, Ui.DIM))
+        if (routeStats.total > 0) stats.addView(Ui.button(this, "Reset counts") {
+            android.app.AlertDialog.Builder(this).setTitle("Reset local/AI counts?")
+                .setMessage("Sirf is phone ke command-routing counts reset honge.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset") { _, _ -> RouteStats.reset(); build() }
+                .show()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
         list.addView(Ui.button(this, if (JarvisService.running) "Jarvis is running. Go back." else "Start Jarvis", true) {
             if (granted(Manifest.permission.RECORD_AUDIO)) { Prefs.serviceWanted = true; JarvisService.start(this) }
             finish()

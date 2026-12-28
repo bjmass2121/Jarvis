@@ -254,7 +254,8 @@ ${UserModel.promptBlock(false)}
         val text = textIn
         sink = onSentence
         val myGen = abortGen
-        val cb: (String) -> Unit = { r -> if (abortGen == myGen) { try { ActionLog.add(text, r) } catch (_: Exception) { }; cbRaw(r) } }
+        lastRoute = ""
+        val cb: (String) -> Unit = { r -> if (abortGen == myGen) { RouteStats.record(lastRoute); try { ActionLog.add(text, r) } catch (_: Exception) { }; cbRaw(r) } }
         thread(name = "brain") {
             val text = try { ForeignText.toHinglish(textIn) } catch (_: Exception) { textIn }
             if (abortGen != myGen) return@thread
