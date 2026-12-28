@@ -16,6 +16,7 @@ class JarvisApp : Application() {
         try { Backup.restoreIfNeeded() } catch (_: Exception) { }
         Speaker.init(this)
         try { AutomationRules.rescheduleTimed(this) } catch (_: Exception) { }
+        try { HealthGuardian.startupCheck(this) } catch (_: Exception) { }
         Thread { try { Providers.retryPending() } catch (_: Exception) { } }.start()
     }
     companion object {

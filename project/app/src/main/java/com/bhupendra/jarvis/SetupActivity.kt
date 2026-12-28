@@ -510,6 +510,30 @@ class SetupActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         list.addView(shortcuts, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        val health = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        health.addView(Ui.text(this, "15. Proactive device health", 16f, Ui.TEXT, true))
+        health.addView(Ui.text(this,
+            "Ask 'device health' for instant battery, charging, storage and network status. A warning can appear at boot when battery is below 15% or storage is below 10% free.",
+            13.5f, Ui.DIM))
+        val healthState = Ui.text(this,
+            if (HealthGuardian.enabled(this)) "Health guardian: ON" else "Health guardian: OFF",
+            14f, Ui.CYAN, true)
+        health.addView(healthState, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        health.addView(Ui.button(this, if (HealthGuardian.enabled(this)) "Turn health guardian off" else "Turn health guardian on") {
+            val next = !HealthGuardian.enabled(this)
+            HealthGuardian.setEnabled(this, next)
+            healthState.text = if (next) "Health guardian: ON" else "Health guardian: OFF"
+            Toast.makeText(this, if (next) "Health guardian on." else "Health guardian off.", Toast.LENGTH_SHORT).show()
+            build()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val currentHealth = try { HealthGuardian.briefing(this) } catch (_: Exception) { "Health snapshot unavailable." }
+        health.addView(Ui.text(this, currentHealth, 13.5f, Ui.TEXT), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(health, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
         val routeStats = RouteStats.snapshot()
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

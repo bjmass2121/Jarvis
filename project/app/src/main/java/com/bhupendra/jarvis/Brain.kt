@@ -294,6 +294,11 @@ ${UserModel.promptBlock(false)}
                 silentReply = false; spokenLive = false; lastRoute = "local personal shortcut"
                 JarvisApp.main.post { cb(shortcutReply) }; return@thread
             }
+            val healthReply = try { HealthGuardian.tryHandle(JarvisApp.app, text) } catch (_: Exception) { null }
+            if (healthReply != null) {
+                silentReply = false; spokenLive = false; lastRoute = "local device health"
+                JarvisApp.main.post { cb(healthReply) }; return@thread
+            }
             val conversion = QuickConvert.answer(text)
             if (conversion != null) {
                 silentReply = false; spokenLive = false; lastRoute = "local conversion"
