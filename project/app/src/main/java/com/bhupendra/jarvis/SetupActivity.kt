@@ -570,6 +570,29 @@ class SetupActivity : Activity() {
         health.addView(Ui.text(this, currentHealth, 13.5f, Ui.TEXT), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         list.addView(health, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        val history = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        history.addView(Ui.text(this, "16. Local action timeline", 16f, Ui.TEXT, true))
+        history.addView(Ui.text(this,
+            "Jarvis ke last 60 command/result entries isi phone par store hote hain. Poochiye: 'aaj kya kiya?' ya 'pichla action kya tha?'. Calls, messages, memories, copy/paste aur credential-style commands ke details hide rehte hain.",
+            13.5f, Ui.DIM))
+        history.addView(Ui.button(this, "View recent actions") {
+            android.app.AlertDialog.Builder(this).setTitle("Recent Jarvis actions")
+                .setMessage(ActionLog.summary(20))
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Clear history") { _, _ ->
+                    android.app.AlertDialog.Builder(this).setTitle("Clear local action history?")
+                        .setMessage("Saved command/result entries is phone se delete ho jayengi.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ -> ActionLog.clear(); build() }
+                        .show()
+                }.show()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(history, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
         val routeStats = RouteStats.snapshot()
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
