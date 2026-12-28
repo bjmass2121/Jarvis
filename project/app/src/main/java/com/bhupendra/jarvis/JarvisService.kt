@@ -6,10 +6,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -52,6 +55,11 @@ class JarvisService : Service() {
     private var contArmed = false
     private var contFails = 0
     private val tone by lazy { try { ToneGenerator(AudioManager.STREAM_MUSIC, 60) } catch (_: Exception) { null } }
+    private var scoReceiver: BroadcastReceiver? = null
+    private var scoTimeout: Runnable? = null
+    private var communicationRouteId: Int? = null
+    private var previousAudioMode: Int? = null
+    private var scoStartedByJarvis = false
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -113,16 +121,132 @@ class JarvisService : Service() {
     private val contOff = Regex("(?i)\\b(continue|continuous|conversation|lagatar)\\b.*\\b(off|band|stop|khatam|बंद)\\b|\\b(off|band|stop)\\b.*\\b(continue|continuous)\\b")
     @Volatile private var contLoop = false
     private var notificationMutedByJarvis = false
-    /** Sends microphone and speech to connected Bluetooth earbuds so a distant phone still hears you. */
-    private fun bluetoothRoute(on: Boolean) {
+    /** Do not start capture until Android has switched input to the headset microphone. */
+    private fun prepareBluetoothMic(onReady: () -> Unit) {
+        val am = getSystemService(AudioManager::class.java)
+        if (am == null) { onReady(); return }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val route = am.availableCommunicationDevices.firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                }
+                if (route == null) {
+                    clearCommunicationRoute(am)
+                    onReady()
+                } else {
+                    if (am.communicationDevice?.id == route.id) {
+                        waitForCommunicationRoute(am, route.id, 20, onReady)
+                    } else {
+                        val oldMode = am.mode
+                        try {
+                            am.mode = AudioManager.MODE_IN_COMMUNICATION
+                            if (am.setCommunicationDevice(route)) {
+                                previousAudioMode = oldMode
+                                communicationRouteId = route.id
+                                waitForCommunicationRoute(am, route.id, 20, onReady)
+                            } else {
+                                am.mode = oldMode
+                                onReady()
+                            }
+                        } catch (_: Exception) {
+                            am.mode = oldMode
+                            onReady()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                try { getSystemService(AudioManager::class.java)?.let { clearCommunicationRoute(it) } } catch (_: Exception) { }
+                onReady()
+            }
+            return
+        }
+
+        if (!btConnected() || !am.isBluetoothScoAvailableOffCall) { onReady(); return }
+        try {
+            if (am.isBluetoothScoOn) { onReady(); return }
+            if (!waitForSco(am, onReady)) { onReady(); return }
+            @Suppress("DEPRECATION") am.startBluetoothSco()
+            scoStartedByJarvis = true
+        } catch (_: Exception) {
+            cancelScoWait()
+            onReady()
+        }
+    }
+
+    private fun clearCommunicationRoute(am: AudioManager) {
+        val ownedRouteId = communicationRouteId
+        val currentRouteId = am.communicationDevice?.id
+        if (ownedRouteId != null && (currentRouteId == ownedRouteId || currentRouteId == null)) {
+            if (currentRouteId == ownedRouteId) am.clearCommunicationDevice()
+            previousAudioMode?.let { am.mode = it }
+        }
+        communicationRouteId = null
+        previousAudioMode = null
+    }
+
+    private fun waitForCommunicationRoute(am: AudioManager, deviceId: Int, attempts: Int, onReady: () -> Unit) {
+        if (am.communicationDevice?.id == deviceId || attempts == 0) { onReady(); return }
+        JarvisApp.main.postDelayed({ waitForCommunicationRoute(am, deviceId, attempts - 1, onReady) }, 100L)
+    }
+
+    private fun waitForSco(am: AudioManager, onReady: () -> Unit): Boolean {
+        var finished = false
+        lateinit var receiver: BroadcastReceiver
+        lateinit var timeout: Runnable
+        fun finish() {
+            if (finished) return
+            finished = true
+            JarvisApp.main.removeCallbacks(timeout)
+            try { unregisterReceiver(receiver) } catch (_: Exception) { }
+            if (scoReceiver === receiver) scoReceiver = null
+            if (scoTimeout === timeout) scoTimeout = null
+            onReady()
+        }
+        receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -1) == AudioManager.SCO_AUDIO_STATE_CONNECTED) {
+                    @Suppress("DEPRECATION") am.isBluetoothScoOn = true
+                    finish()
+                }
+            }
+        }
+        timeout = Runnable { finish() }
+        try {
+            val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else {
+                @Suppress("DEPRECATION")
+                registerReceiver(receiver, filter)
+            }
+            scoReceiver = receiver
+            scoTimeout = timeout
+            JarvisApp.main.postDelayed(timeout, 4000L)
+            return true
+        } catch (_: Exception) {
+            try { unregisterReceiver(receiver) } catch (_: Exception) { }
+            return false
+        }
+    }
+
+    private fun cancelScoWait() {
+        scoTimeout?.let { JarvisApp.main.removeCallbacks(it) }
+        scoTimeout = null
+        scoReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) { } }
+        scoReceiver = null
+    }
+
+    private fun releaseBluetoothMic() {
+        cancelScoWait()
         try {
             val am = getSystemService(AudioManager::class.java) ?: return
-            if (on) {
-                @Suppress("DEPRECATION") am.startBluetoothSco()
-                @Suppress("DEPRECATION") am.isBluetoothScoOn = true
-            } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                clearCommunicationRoute(am)
+            } else if (scoStartedByJarvis) {
                 @Suppress("DEPRECATION") am.stopBluetoothSco()
                 @Suppress("DEPRECATION") am.isBluetoothScoOn = false
+                scoStartedByJarvis = false
             }
         } catch (_: Exception) { }
     }
@@ -154,8 +278,9 @@ class JarvisService : Service() {
             ear?.destroy(); Duck.off()
             Bus.state(JState.WAITING, "Continue mode: say 'Jarvis' before your command")
             updateNote("Continue mode on. Say 'Jarvis' before your command.")
-            if (!wake.isActive()) wake.start(this)
-            bluetoothRoute(btConnected())
+            prepareBluetoothMic {
+                if (running && Prefs.continueMode && !wake.isActive()) wake.start(this)
+            }
             return
         }
         Prefs.continueMode = false
@@ -191,18 +316,20 @@ class JarvisService : Service() {
     }
 
     private fun resumeWake() {
-        bluetoothRoute(btConnected())
         contLoop = false
         quietBeeps(false)
         Duck.off()
         busy = false
-        if (Prefs.wakeEnabled && WakeWord.installed(this)) {
-            wake.start(this)
-            Bus.state(JState.WAITING, "Say 'Jarvis'")
-            updateNote("Listening... Say 'Jarvis'.")
-        } else {
-            Bus.state(JState.WAITING, "Tap the reactor to speak")
-            updateNote(if (Prefs.wakeEnabled) "The wake-word model was not downloaded. Tap 'Speak'." else "'Bolo' dabaiye.")
+        prepareBluetoothMic {
+            if (!running) return@prepareBluetoothMic
+            if (Prefs.wakeEnabled && WakeWord.installed(this)) {
+                wake.start(this)
+                Bus.state(JState.WAITING, "Say 'Jarvis'")
+                updateNote("Listening... Say 'Jarvis'.")
+            } else {
+                Bus.state(JState.WAITING, "Tap the reactor to speak")
+                updateNote(if (Prefs.wakeEnabled) "The wake-word model was not downloaded. Tap 'Speak'." else "'Bolo' dabaiye.")
+            }
         }
     }
 
@@ -223,7 +350,6 @@ class JarvisService : Service() {
         wake.stop()
         Speaker.stop()
         ear?.destroy()
-        if (btConnected()) bluetoothRoute(true)
         Duck.on()
         if (!Prefs.continueMode) tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
         Bus.state(JState.LISTENING, "Listening...")
@@ -255,7 +381,7 @@ class JarvisService : Service() {
                 }
             }).also { it.start() }
         }
-        JarvisApp.main.postDelayed({ launchEar() }, 500L)
+        prepareBluetoothMic { if (mySession == session) launchEar() }
     }
 
     fun onCommand(text: String) {
@@ -304,6 +430,7 @@ class JarvisService : Service() {
         running = false
         session++
         quietBeeps(false)
+        releaseBluetoothMic()
         wake.stop(); ear?.destroy(); CommandEar.release(); Speaker.stop(); Duck.off()
         Bus.state(JState.OFF, "Jarvis is off")
         super.onDestroy()
