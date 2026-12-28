@@ -278,6 +278,11 @@ ${UserModel.promptBlock(false)}
                 silentReply = false; spokenLive = false; lastRoute = "phone par, bina internet"
                 JarvisApp.main.post { cb(quick) }; return@thread
             }
+            val routineReply = VoiceRoutineStore.execute(text) { abortGen == myGen }
+            if (routineReply != null) {
+                silentReply = false; spokenLive = false; lastRoute = "local voice routine"
+                JarvisApp.main.post { cb(routineReply) }; return@thread
+            }
             val calculation = QuickMath.answer(text)
             if (calculation != null) {
                 silentReply = false; spokenLive = false; lastRoute = "local calculation"
