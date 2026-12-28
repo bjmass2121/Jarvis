@@ -47,6 +47,9 @@ object Prefs {
     var language: String
         get() = sp.getString("lang", "hi-IN")!!
         set(v) = sp.edit().putString("lang", v).apply()
+    var preferOfflineSpeech: Boolean
+        get() = sp.getBoolean("prefer_offline_speech", true)
+        set(v) = sp.edit().putBoolean("prefer_offline_speech", v).apply()
     var voiceProfile: String
         get() = sp.getString("voice_profile", "professional")!!.lowercase().ifBlank { "professional" }
         set(v) = sp.edit().putString("voice_profile", v.lowercase()).apply()

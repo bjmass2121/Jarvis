@@ -202,6 +202,17 @@ class SetupActivity : Activity() {
                 .show()
         })
 
+        list.addView(Ui.text(this, "Speech recognition", 16f, Ui.TEXT, true).apply {
+            setPadding(0, dp(12), 0, dp(2))
+        })
+        list.addView(Ui.text(this, "Prefer Android's on-device speech recognizer when available. This can improve privacy and response speed; an offline Hindi model may need to be installed in Android speech settings.", 13f, Ui.DIM))
+        list.addView(Switch(this).apply {
+            text = "Prefer offline speech"
+            setTextColor(Ui.TEXT)
+            isChecked = Prefs.preferOfflineSpeech
+            setOnCheckedChangeListener { _, enabled -> Prefs.preferOfflineSpeech = enabled }
+        })
+
         // 1. API key + name
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt()); setPadding(dp(14), dp(12), dp(14), dp(12)) }
         val ents = Providers.entries()
