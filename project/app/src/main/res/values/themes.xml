@@ -1,0 +1,9 @@
+<resources>
+    <style name="JarvisTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#040818</item>
+        <item name="android:statusBarColor">#040818</item>
+        <item name="android:navigationBarColor">#040818</item>
+        <item name="android:colorAccent">#3D9BFF</item>
+        <item name="android:textColorPrimary">#EAF2FF</item>
+    </style>
+</resources>
