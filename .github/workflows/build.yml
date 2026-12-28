@@ -41,6 +41,15 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk jarvis.apk
           SHA=$(sha256sum jarvis.apk | cut -d' ' -f1)
           echo "{\"versionCode\": ${{ github.run_number }}, \"apkUrl\": \"https://github.com/${{ github.repository }}/releases/download/v${{ github.run_number }}/jarvis.apk\", \"sha256\": \"$SHA\"}" > version.json
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
+        with:
+          name: jarvis-apk-${{ github.run_number }}
+          path: |
+            proj/jarvis.apk
+            proj/version.json
+          if-no-files-found: error
+          retention-days: 7
       - uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/main'
         with:
