@@ -695,7 +695,7 @@ object Instant {
             val dirMap = mapOf("up" to "up", "upar" to "up", "ooper" to "up", "down" to "down", "neeche" to "down", "niche" to "down",
                 "left" to "left", "baen" to "left", "bayen" to "left", "baayen" to "left", "baayein" to "left", "baye" to "left",
                 "right" to "right", "daen" to "right", "dayen" to "right", "daayen" to "right", "daayein" to "right", "daye" to "right")
-            val fillers = setOf("karo", "kar", "do", "de", "ki", "taraf", "side", "please", "the", "page", "screen", "to", "ko", "ek", "bar", "thoda", "aur", "more", "a", "bit", "se")
+            val fillers = setOf("karo", "kar", "do", "de", "ki", "taraf", "side", "please", "zara", "jara", "the", "page", "screen", "to", "ko", "ek", "bar", "thoda", "aur", "more", "a", "bit", "se")
             val toks = t.split(" ")
             val verb = toks.firstOrNull { it == "scroll" || it == "swipe" || it == "slide" }
             val dir = toks.firstNotNullOfOrNull { dirMap[it] }

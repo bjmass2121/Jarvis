@@ -83,7 +83,7 @@ object VoiceRoutineStore {
 
     private fun isSafeStep(raw: String) = safeCommand(raw) != null
 
-    private fun safeCommand(raw: String): String? {
+    fun safeCommand(raw: String): String? {
         if (raw.length !in 3..80) return null
         var expanded = raw
         repeat(8) {

@@ -488,11 +488,10 @@ object Device {
         }
         fun quickToggle(): Int {
             if (!a.key("quick_settings")) return 0
-            var r = 0
-            val qs = System.currentTimeMillis()
-            while (r == 0 && System.currentTimeMillis() - qs < 1400) { Thread.sleep(70); r = a.flipSwitch(spec.tile, on) }
-            if (r == 0) { a.swipe("down"); Thread.sleep(300); r = a.flipSwitch(spec.tile, on) }
-            if (r == 0) { a.swipe("left"); Thread.sleep(300); r = a.flipSwitch(spec.tile, on) }
+            var r = a.flipSwitch(spec.tile, on)
+            if (r == 0) { Thread.sleep(80); r = a.flipSwitch(spec.tile, on) }
+            if (r == 0) { a.swipe("down"); r = a.flipSwitch(spec.tile, on) }
+            if (r == 0) { a.swipe("left"); r = a.flipSwitch(spec.tile, on) }
             a.key("back")
             return r
         }
@@ -590,15 +589,30 @@ object Device {
         return if (launch(i)) "${seconds / 60} minute ${seconds % 60} second ka timer shuru." else "Timer nahi lag paya."
     }
 
+    private fun openRecentsFast(a: JarvisAccessibility): Boolean {
+        val before = a.currentPackage()
+        if (!a.key("recents")) return false
+        val until = android.os.SystemClock.elapsedRealtime() + 320
+        while (android.os.SystemClock.elapsedRealtime() < until) {
+            val current = a.currentPackage()
+            if (current != "unknown" && current != before) return true
+            Thread.sleep(20)
+        }
+        return a.currentPackage() != before
+    }
+
     fun closeCurrentApp(): String {
         lastClosed = if ("closeCurrentApp" == "closeAllApps") "saari apps" else lastClosed
 
         val a = acc ?: return "Is kaam ke liye Accessibility on kijiye."
-        a.key("recents"); Thread.sleep(700)
+        if (!openRecentsFast(a)) {
+            a.key("home")
+            return "App ko safe tareeke se background mein bhej diya; Recents screen nahi khuli."
+        }
         val dm = ctx.resources.displayMetrics
         val p = android.graphics.Path().apply { moveTo(dm.widthPixels / 2f, dm.heightPixels * 0.55f); lineTo(dm.widthPixels / 2f, dm.heightPixels * 0.08f) }
         val ok = a.gesture(p, 160)
-        Thread.sleep(250); a.key("home")
+        a.key("home")
         return if (ok) "App band kar di." else "App ko background mein bhej diya."
     }
 
@@ -606,7 +620,10 @@ object Device {
         lastClosed = if ("closeAllApps" == "closeAllApps") "saari apps" else lastClosed
 
         val a = acc ?: return "Is kaam ke liye Accessibility on kijiye."
-        a.key("recents"); Thread.sleep(650)
+        if (!openRecentsFast(a)) {
+            a.key("home")
+            return "Recents screen nahi khuli; apps ko clear nahi kiya."
+        }
         val labels = listOf("Clear all", "Close all", "Clear All", "Close All", "Clean up", "Clean all", "Clear", "Clean", "सभी साफ़ करें", "सभी बंद करें", "सभी हटाएं", "साफ़ करें")
         var ok = labels.any { a.clickText(it) }
         if (!ok) ok = a.clickFirstMatching { n ->

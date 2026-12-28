@@ -348,6 +348,42 @@ class SetupActivity : Activity() {
             granted(mediaPerm), "Allow photos") {
             if (!granted(mediaPerm)) requestPermissions(arrayOf(mediaPerm), 77)
         }
+        section("Notification digest (optional)",
+            "Jarvis ko last 25 notifications phone memory mein hi rakhne aur unka local summary/search dene ke liye access dein. Content cloud par nahi bheja jata; app process band hone par ye temporary list clear ho sakti hai.",
+            Notes.enabled, "Notification access settings kholiye") {
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            catch (_: Exception) { Toast.makeText(this, "Android Settings mein Notification access kholiye.", Toast.LENGTH_LONG).show() }
+        }
+        val allowedPackages = NotificationPrivacy.allowedPackages(this)
+        val filterLabel = if (NotificationPrivacy.isFilterEnabled(this)) {
+            "Private mode: only ${allowedPackages.size} selected app(s) are retained."
+        } else "Private mode off: recent notifications from apps may be retained temporarily."
+        val privacy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        privacy.addView(Ui.text(this, "Notification privacy filter", 16f, Ui.TEXT, true))
+        privacy.addView(Ui.text(this,
+            "Enable selected-app-only mode to keep notification content only from apps you choose. Other apps are ignored before storage/scans, and changing the filter also removes now-disallowed cached items. Zero selected apps means none are kept.",
+            13.5f, Ui.DIM))
+        val privacySummary = Ui.text(this, filterLabel, 13.5f, Ui.CYAN)
+        privacy.addView(privacySummary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        privacy.addView(Ui.button(this, "Choose apps to retain") { showNotificationAppPicker() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        privacy.addView(Switch(this).apply {
+            text = "Only retain selected apps"
+            setTextColor(Ui.TEXT)
+            isChecked = NotificationPrivacy.isFilterEnabled(this@SetupActivity)
+            setOnCheckedChangeListener { _, checked ->
+                NotificationPrivacy.setFilterEnabled(this@SetupActivity, checked)
+                Notes.enforcePrivacyFilter()
+                privacySummary.text = if (checked) {
+                    "Private mode: only ${NotificationPrivacy.allowedPackages(this@SetupActivity).size} selected app(s) are retained."
+                } else "Private mode off: recent notifications from apps may be retained temporarily."
+            }
+        })
+        list.addView(privacy, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         // 3. accessibility
         section("3. Phone control (Accessibility)",
@@ -448,6 +484,115 @@ class SetupActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         list.addView(routines, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        val automations = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        automations.addView(Ui.text(this, "13. Smart device automations", 16f, Ui.TEXT, true))
+        automations.addView(Ui.text(this,
+            "Phone ke events par safe actions chalein: boot, charging, unplugged, battery low ya rozana fixed time. Actions internet/AI ke bina local chalengi.",
+            13.5f, Ui.DIM))
+        for (rule in AutomationRules.all(this)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            val time = if (rule.trigger == "daily") {
+                val t = AutomationRules.getDailyTime(this, rule.id)
+                " at ${String.format("%02d:%02d", t.first, t.second)}"
+            } else ""
+            row.addView(Ui.text(this, "${rule.name}\n${rule.trigger}$time \u2022 ${rule.actions.size} action(s)", 13.5f, Ui.TEXT),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(Ui.button(this, "Delete") {
+                android.app.AlertDialog.Builder(this).setTitle("Delete ${rule.name}?")
+                    .setMessage("Ye automation aur uske trigger delete ho jayenge.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        AutomationRules.delete(this, rule.name)
+                        Backup.saveAsync(true)
+                        build()
+                    }.show()
+            })
+            automations.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        automations.addView(Ui.button(this, "Create smart automation") { showAutomationEditor() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(automations, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val shortcuts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        shortcuts.addView(Ui.text(this, "14. Personal command shortcuts", 16f, Ui.TEXT, true))
+        shortcuts.addView(Ui.text(this,
+            "Ek short naam ko ek safe local action se link karein. Phir boliye: 'run shortcut <naam>' ya '<naam> shortcut chalao'.",
+            13.5f, Ui.DIM))
+        for (shortcut in PersonalShortcuts.all(this)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            row.addView(Ui.text(this, "${shortcut.name}\n${shortcut.action}", 13.5f, Ui.TEXT),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(Ui.button(this, "Delete") {
+                android.app.AlertDialog.Builder(this).setTitle("Delete ${shortcut.name}?")
+                    .setMessage("Ye personal shortcut delete ho jayega.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        PersonalShortcuts.delete(this, shortcut.name)
+                        Backup.saveAsync(true)
+                        build()
+                    }.show()
+            })
+            shortcuts.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        shortcuts.addView(Ui.button(this, "Create personal shortcut") { showShortcutEditor() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(shortcuts, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val health = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        health.addView(Ui.text(this, "15. Proactive device health", 16f, Ui.TEXT, true))
+        health.addView(Ui.text(this,
+            "Ask 'device health' for instant battery, charging, storage and network status. A warning can appear at boot when battery is below 15% or storage is below 10% free.",
+            13.5f, Ui.DIM))
+        val healthState = Ui.text(this,
+            if (HealthGuardian.enabled(this)) "Health guardian: ON" else "Health guardian: OFF",
+            14f, Ui.CYAN, true)
+        health.addView(healthState, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        health.addView(Ui.button(this, if (HealthGuardian.enabled(this)) "Turn health guardian off" else "Turn health guardian on") {
+            val next = !HealthGuardian.enabled(this)
+            HealthGuardian.setEnabled(this, next)
+            healthState.text = if (next) "Health guardian: ON" else "Health guardian: OFF"
+            Toast.makeText(this, if (next) "Health guardian on." else "Health guardian off.", Toast.LENGTH_SHORT).show()
+            build()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val currentHealth = try { HealthGuardian.briefing(this) } catch (_: Exception) { "Health snapshot unavailable." }
+        health.addView(Ui.text(this, currentHealth, 13.5f, Ui.TEXT), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(health, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val history = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        history.addView(Ui.text(this, "16. Local action timeline", 16f, Ui.TEXT, true))
+        history.addView(Ui.text(this,
+            "Jarvis ke last 60 command/result entries isi phone par store hote hain. Poochiye: 'aaj kya kiya?' ya 'pichla action kya tha?'. Calls, messages, memories, copy/paste aur credential-style commands ke details hide rehte hain.",
+            13.5f, Ui.DIM))
+        history.addView(Ui.button(this, "View recent actions") {
+            android.app.AlertDialog.Builder(this).setTitle("Recent Jarvis actions")
+                .setMessage(ActionLog.summary(20))
+                .setPositiveButton("Close", null)
+                .setNeutralButton("Clear history") { _, _ ->
+                    android.app.AlertDialog.Builder(this).setTitle("Clear local action history?")
+                        .setMessage("Saved command/result entries is phone se delete ho jayengi.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ -> ActionLog.clear(); build() }
+                        .show()
+                }.show()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(history, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
         val routeStats = RouteStats.snapshot()
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -460,7 +605,11 @@ class SetupActivity : Activity() {
             else "Local: ${routeStats.local} (${routeStats.localPercent}%)   AI: ${routeStats.ai}   Unclassified: ${routeStats.unknown}",
             15f, Ui.CYAN, true))
         stats.addView(Ui.text(this,
-            "Sirf is phone par command-routing counts save hote hain; command text upload nahi hota. Ye voice/device commands ka estimate hai, AI Chat ka count isme shamil nahi.",
+            if (routeStats.localLatencyMs.isEmpty()) "Local latency: timing collect ho rahi hai. Voice command bolkar dobara dekhein."
+            else "Recent local command handling: average ${routeStats.averageLocalMs} ms; p95 ${routeStats.p95LocalMs} ms (${routeStats.localLatencyMs.size} samples).",
+            13.5f, Ui.TEXT))
+        stats.addView(Ui.text(this,
+            "Counts aur latency samples isi phone par hote hain; command text nahi. Ye measurement speech recognition aur Android ke baad ke animations ko include nahi karti. Poochiye: 'speed report'. AI Chat is count mein nahi.",
             13f, Ui.DIM))
         if (routeStats.total > 0) stats.addView(Ui.button(this, "Reset counts") {
             android.app.AlertDialog.Builder(this).setTitle("Reset local/AI counts?")
@@ -509,6 +658,120 @@ class SetupActivity : Activity() {
                     Toast.makeText(this, "Routine saved. Say: Jarvis, run routine ${name.text}.", Toast.LENGTH_LONG).show()
                     dialog.dismiss()
                     build()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showShortcutEditor() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val name = Ui.input(this, "Shortcut name (e.g. focus)", "")
+        val action = Ui.input(this, "One safe action", "")
+        form.addView(Ui.text(this,
+            "Examples: wifi on, bluetooth off, do not disturb on, volume 35 percent, brightness auto, open YouTube.",
+            13f, Ui.DIM))
+        form.addView(name)
+        form.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Create personal shortcut")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val error = PersonalShortcuts.save(this, name.text.toString(), action.text.toString())
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                } else {
+                    Backup.saveAsync(true)
+                    Toast.makeText(this, "Shortcut saved. Say: run shortcut ${name.text}.", Toast.LENGTH_LONG).show()
+                    dialog.dismiss()
+                    build()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showNotificationAppPicker() {
+        val apps = NotificationPrivacy.launcherApps(this)
+        if (apps.isEmpty()) {
+            Toast.makeText(this, "Selectable apps nahi mile.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val saved = NotificationPrivacy.allowedPackages(this)
+        val selected = BooleanArray(apps.size) { apps[it].first in saved }
+        val labels = apps.map { it.second }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Apps allowed in notification history")
+            .setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
+            .setPositiveButton("Save") { _, _ ->
+                NotificationPrivacy.setAllowedPackages(this, apps.indices.filter { selected[it] }.map { apps[it].first }.toSet())
+                Notes.enforcePrivacyFilter()
+                build()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showAutomationEditor() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val name = Ui.input(this, "Automation name (e.g. Morning start)", "")
+        val triggerNames = arrayOf("Phone boot", "Charging started", "Charging removed", "Battery low", "Every day")
+        val triggerValues = arrayOf("boot", "charging", "unplugged", "battery_low", "daily")
+        val trigger = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@SetupActivity, android.R.layout.simple_spinner_dropdown_item, triggerNames)
+        }
+        val commands = Ui.input(this, "One safe action per line", "").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 4
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        }
+        form.addView(Ui.text(this,
+            "Trigger par 1-5 safe actions chalen. Examples: wifi on, bluetooth off, dnd on, brightness 35 percent, open an installed app.",
+            13f, Ui.DIM))
+        form.addView(name)
+        form.addView(Ui.text(this, "Trigger", 13f, Ui.DIM), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        form.addView(trigger)
+        form.addView(commands, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Create smart automation")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val selected = triggerValues[trigger.selectedItemPosition]
+                val error = AutomationRules.save(this, name.text.toString(), selected, commands.text.toString())
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                } else {
+                    Backup.saveAsync(true)
+                    val ruleName = name.text.toString().trim().replace(Regex("\\s+"), " ")
+                    dialog.dismiss()
+                    if (selected == "daily") {
+                        val rule = AutomationRules.all(this).firstOrNull { it.name.equals(ruleName, ignoreCase = true) }
+                        if (rule != null) android.app.TimePickerDialog(this, { _, h, m ->
+                            AutomationRules.setDailyTime(this, rule.id, h, m)
+                            Backup.saveAsync(true)
+                            Toast.makeText(this, "Automation saved for ${String.format("%02d:%02d", h, m)}.", Toast.LENGTH_LONG).show()
+                            build()
+                        }, 7, 0, false).show()
+                    } else {
+                        Toast.makeText(this, "Automation saved.", Toast.LENGTH_LONG).show()
+                        build()
+                    }
                 }
             }
         }

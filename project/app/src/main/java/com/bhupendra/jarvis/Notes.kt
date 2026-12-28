@@ -23,6 +23,55 @@ object Notes {
     private val alerts = mutableListOf<Alert>()
     fun notificationCommand(raw: String): String? {
         val q = raw.trim().trimEnd('.', '?', '!', '।').replace(Regex("""(?i)^jarvis[, ]+"""), "").replace(Regex("""\s+"""), " ")
+        val normalized = Instant.normalized(q)
+        if (Regex("""^(?:clear|delete|forget) (?:local )?(?:notification|notifications|message|messages) (?:history|cache|records)$""").matches(normalized)) {
+            val count = synchronized(items) { val old = items.size; items.clear(); old }
+            return if (count == 0) "Local notification history pehle se khali hai."
+            else "$count local notification records clear kar diye."
+        }
+        val search = Regex("""^(?:search|find) (?:in )?(?:my )?(?:notifications?|messages?) (?:for )?(.+)$""").matchEntire(normalized)
+        if (search != null) {
+            if (!enabled) return accessHelp()
+            val term = search.groupValues[1].trim()
+            if (term.length !in 2..60) return "Search ke liye 2 se 60 characters ka shabd boliye."
+            val matches = snapshot().filter {
+                it.title.contains(term, true) || it.text.contains(term, true) || it.app.contains(term, true)
+            }.takeLast(5).reversed()
+            if (matches.isEmpty()) return "Recent local notifications mein '$term' nahi mila."
+            return "Local notifications mein '$term' mila: " + matches.joinToString(". ") {
+                "${it.app}, ${it.title}: ${it.text.take(100)}"
+            }
+        }
+        val appFilter = Regex("""^(?:show|read|summarize|summary of|notifications? from|messages? from) (?:my )?(.+?)(?: notifications?| messages?)?$""").matchEntire(normalized)
+        if (appFilter != null && !Regex("""^(?:all|recent|latest|last hour|today|yesterday)$""").matches(appFilter.groupValues[1])) {
+            if (!enabled) return accessHelp()
+            val app = appFilter.groupValues[1].trim()
+            val matches = snapshot().filter { it.app.contains(app, true) || it.pkg.contains(app, true) }.takeLast(5).reversed()
+            if (matches.isEmpty()) return "Recent local notifications mein $app se kuch nahi mila."
+            return "$app ke recent notifications: " + matches.joinToString(". ") {
+                "${it.title}: ${it.text.take(100)}"
+            }
+        }
+        if (Regex("""^(?:notification|notifications|message|messages) (?:summary|digest|ka summary|ki summary)(?: (?:last hour|today|aaj))?$""").matches(normalized)) {
+            if (!enabled) return accessHelp()
+            val window = when {
+                normalized.endsWith("last hour") -> 60 * 60_000L
+                normalized.endsWith("today") || normalized.endsWith("aaj") -> {
+                    val cal = java.util.Calendar.getInstance()
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+                    cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+                    System.currentTimeMillis() - cal.timeInMillis
+                }
+                else -> 24 * 60 * 60_000L
+            }
+            val cutoff = System.currentTimeMillis() - window
+            val recent = snapshot().filter { it.time >= cutoff }
+            if (recent.isEmpty()) return "Is avadhi mein koi recent notification record nahi hai."
+            val groups = recent.groupBy { it.app }.entries.sortedByDescending { entry -> entry.value.maxOf { it.time } }
+            val counts = groups.take(5).joinToString("; ") { "${it.key}: ${it.value.size}" }
+            val latest = recent.maxByOrNull { it.time }!!
+            return "${recent.size} recent notifications from ${groups.size} apps. App-wise: $counts. Latest: ${latest.app}, ${latest.title}: ${latest.text.take(100)}."
+        }
         val m = watch.matchEntire(q)
         if (m != null) {
             if (!enabled) return accessHelp()
@@ -63,6 +112,10 @@ object Notes {
         items.removeAll { it.title == n.title && it.app == n.app }
         items += n
         while (items.size > 25) items.removeAt(0)
+    }
+
+    fun enforcePrivacyFilter() = synchronized(items) {
+        items.removeAll { !NotificationPrivacy.accepts(JarvisApp.app, it.pkg) }
     }
 
     private fun accessHelp(): String {
@@ -111,7 +164,9 @@ class JarvisNotifications : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         try {
             val n = sbn.notification
-            if (sbn.packageName == packageName || sbn.isOngoing || (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+            if (sbn.packageName == packageName || sbn.isOngoing ||
+                (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0 ||
+                !NotificationPrivacy.accepts(this, sbn.packageName)) return
             val ex = n.extras
             val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
             val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()

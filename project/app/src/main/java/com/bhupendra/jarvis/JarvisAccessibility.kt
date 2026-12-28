@@ -467,7 +467,7 @@ class JarvisAccessibility : AccessibilityService() {
         val dm = resources.displayMetrics
         if (!b.intersect(0, 0, dm.widthPixels, dm.heightPixels) || b.width() <= 2 || b.height() <= 2) { val o = TapOutcome(false, false, "off-screen"); lastTap = o; return o }
         val cx = b.exactCenterX(); val cy = b.exactCenterY()
-        hand.label("TAP"); hand.approach(cx, cy, true)
+        hand.label("TAP"); hand.approach(cx, cy, false)
         val canWait = android.os.Looper.myLooper() != android.os.Looper.getMainLooper()
         val sig0 = if (canWait) screenSig() else 0
         val t0 = android.os.SystemClock.elapsedRealtime()
@@ -570,9 +570,9 @@ class JarvisAccessibility : AccessibilityService() {
 
     private fun applyState(n: AccessibilityNodeInfo, cur: Boolean, want: Boolean): Int {
         if (cur == want) return 2
-        if (!clickNode(n)) return 0
-        repeat(30) {
-            Thread.sleep(70)
+        if (!n.performAction(AccessibilityNodeInfo.ACTION_CLICK) && !clickNode(n)) return 0
+        repeat(10) {
+            Thread.sleep(30)
             val fresh = try { n.refresh() } catch (_: Exception) { false }
             if (fresh && stateOf(n) == want) return 1
         }
@@ -668,7 +668,7 @@ class JarvisAccessibility : AccessibilityService() {
             val dx = b[0] - a[0]; val dy = b[1] - a[1]
             hand.label(if (pm.length <= 8f) (if (duration >= 500) "LONG PRESS" else "TAP")
                 else if (Math.abs(dy) >= Math.abs(dx)) (if (dy < 0) "SWIPE UP" else "SWIPE DOWN") else (if (dx < 0) "SWIPE LEFT" else "SWIPE RIGHT"))
-            hand.approach(a[0], a[1])
+            hand.approach(a[0], a[1], false)
             if (pm.length > 8f) hand.drag(b[0], b[1], duration)
         } catch (_: Exception) { }
     }
@@ -1001,13 +1001,6 @@ class JarvisAccessibility : AccessibilityService() {
     }
 
     /** dir = where you want to read: down shows content below, up shows content above. */
-    private fun scrollHint(b: Rect, dir: String) {
-        val s = 140f * resources.displayMetrics.density
-        val cx = b.exactCenterX(); val cy = b.exactCenterY()
-        val end = when (dir) { "down" -> cx to cy - s; "up" -> cx to cy + s; "right" -> cx - s to cy; else -> cx + s to cy }
-        hand.label("SCROLL " + dir.uppercase()); hand.approach(cx, cy, false); hand.drag(end.first, end.second, 260)
-    }
-
     fun scroll(dir: String): Boolean {
         if (dir !in listOf("up", "down", "left", "right")) return false
         var target: AccessibilityNodeInfo? = null
@@ -1025,7 +1018,7 @@ class JarvisAccessibility : AccessibilityService() {
             "left" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id
             else -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
         }
-        target?.let { t -> val bb = Rect(); t.getBoundsInScreen(bb); scrollHint(bb, dir) }
+        hand.label("SCROLL " + dir.uppercase())
         if (target?.performAction(act) == true) return true
         val finger = when (dir) { "down" -> "up"; "up" -> "down"; "right" -> "left"; else -> "right" }
         return swipe(finger)
