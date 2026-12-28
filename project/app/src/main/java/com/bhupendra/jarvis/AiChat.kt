@@ -163,6 +163,7 @@ object AiChatEngine {
 
     /** Greetings and tiny replies are answered on the phone itself, so they appear instantly. */
     fun instant(text: String): String? {
+        QuickMath.answer(text)?.let { return it }
         val t = norm(text)
         if (t.isEmpty() || t.length > 22) return null
         val name = Prefs.userName.ifBlank { "Boss" }
