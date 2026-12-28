@@ -10,13 +10,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - name: Unzip newest project zip
+      - name: Prepare Jarvis project
         run: |
-          best=$(for f in *.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -rn | head -1 | cut -d' ' -f2-)
-          echo "Using: $best"
-          unzip -tq "$best" > /dev/null || { echo "ERROR: $best is corrupt. Delete it and upload the zip again."; exit 1; }
-          mkdir proj
-          unzip -q "$best" -d proj
+          if [ -d project/app ]; then
+            echo "Using: project/"
+            mkdir proj
+            cp -a project/. proj/
+          else
+            best=$(for f in *.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -rn | head -1 | cut -d' ' -f2-)
+            echo "Using: $best"
+            unzip -tq "$best" > /dev/null || { echo "ERROR: $best is corrupt. Delete it and upload the zip again."; exit 1; }
+            mkdir proj
+            unzip -q "$best" -d proj
+          fi
           sed -i "s#YOUR_USER/jarvis#${{ github.repository }}#" proj/app/src/main/java/com/bhupendra/jarvis/Updater.kt
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }

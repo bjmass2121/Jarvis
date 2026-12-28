@@ -1,0 +1,273 @@
+package com.bhupendra.jarvis
+
+import android.content.Context
+import android.os.PowerManager
+import android.os.SystemClock
+
+/**
+ * Hands-free auto scrolling. Two separate modes:
+ *  - Auto scroll / swipe mode: scrolls or swipes in one direction again and again (every 1 second, or every N seconds / minutes).
+ *  - Auto reel / video / shorts mode: moves to the next reel ONLY when the current one has finished. Ad reels are swiped away at once.
+ * Both stay on until the user says stop or the app they were started in is closed or left.
+ * A direction said while a mode runs ("scroll down") is done immediately, once, and the mode keeps running.
+ * "scroll down 2 sec" = one time after 2 seconds. "scroll down every 2 sec" = again and again.
+ */
+object AutoMode {
+    enum class Kind { NONE, SCROLL, REEL }
+    class TimeSpec(val ms: Long, val repeat: Boolean)
+
+    @Volatile var kind = Kind.NONE
+        private set
+    @Volatile private var pending = Kind.NONE
+    @Volatile private var pendingTs: TimeSpec? = null
+    @Volatile private var pendingAt = 0L
+    @Volatile private var dir = "down"
+    @Volatile private var verb = "scroll"
+    @Volatile private var intervalMs = 1000L
+    @Volatile private var reelFallbackMs = 45_000L
+    @Volatile private var gen = 0
+    @Volatile private var onceGen = 0
+    @Volatile private var startedAt = 0L
+    @Volatile private var targetPkg = ""
+    @Volatile private var leaveSince = 0L
+    @Volatile private var manualReset = false
+
+    private val DIRS = mapOf("up" to "up", "upar" to "up", "uppar" to "up", "upper" to "up", "down" to "down", "neeche" to "down", "niche" to "down", "nichhe" to "down",
+        "left" to "left", "baayen" to "left", "bayen" to "left", "baye" to "left", "baen" to "left", "right" to "right", "daayen" to "right", "dayen" to "right", "daye" to "right", "daen" to "right")
+    private val NUMW = mapOf("half" to 0.5, "aadha" to 0.5, "adha" to 0.5, "aadhe" to 0.5, "ek" to 1.0, "one" to 1.0, "do" to 2.0, "two" to 2.0, "teen" to 3.0, "three" to 3.0,
+        "char" to 4.0, "four" to 4.0, "paanch" to 5.0, "five" to 5.0, "das" to 10.0, "ten" to 10.0)
+
+    private fun w(vararg words: String) = "(?<![\\p{L}\\p{M}])(?:" + words.joinToString("|") + ")(?![\\p{L}\\p{M}])"
+    private val AUTO = Regex(w("auto", "ऑटो", "आटो", "ओटो"))
+    private val MODE = Regex(w("mode", "मोड"))
+    private val REELW = Regex(w("reel", "reels", "real", "really", "rill", "short", "shorts", "video", "videos", "रील", "रील्स", "शॉर्ट", "शॉर्ट्स", "वीडियो"))
+    private val SCROLLW = Regex(w("scroll", "scrolling", "swipe", "swiping", "slide"))
+    private val ON = Regex(w("on", "chalu", "start", "shuru", "active", "enable", "ऑन", "चालू", "शुरू", "laga", "lagao"))
+    private val OFF = Regex(w("off", "band", "bandh", "stop", "ruko", "ruk", "rok", "roko", "disable", "khatam", "bas", "ऑफ", "बंद", "रुको", "बस"))
+    private val CANCEL = Regex(w("cancel", "nahi", "nahin", "rehne", "rahne", "chhodo", "chodo", "forget"))
+    private val OTHER = Regex(w("wifi", "bluetooth", "hotspot", "data", "torch", "volume", "music", "song", "gaana", "alarm", "brightness", "flashlight"))
+    private val EVERYW = Regex(w("every", "har", "each", "per", "pratyek"))
+    private val AFTERW = Regex(w("baad", "bad", "after", "in", "later", "mein", "me"))
+    private val TIME = Regex("(?<![\\d.])(\\d+(?:\\.\\d+)?|half|aadha|adha|aadhe|ek|one|do|two|teen|three|char|four|paanch|five|das|ten)\\s*(milliseconds?|millisec|ms|seconds?|secs?|sekand|s|minutes?|mins?|mints?|minit|ghanta|ghante|hours?|hrs?|days?|din)(?![a-z])")
+
+    fun running() = kind != Kind.NONE
+
+    private fun fmt(ms: Long): String = when {
+        ms < 1000L -> "$ms millisecond"
+        ms < 60_000L -> (ms / 1000.0).toString().removeSuffix(".0") + " second"
+        ms < 3_600_000L -> (ms / 60_000.0).toString().removeSuffix(".0") + " minute"
+        ms < 86_400_000L -> (ms / 3_600_000.0).toString().removeSuffix(".0") + " hour"
+        else -> (ms / 86_400_000.0).toString().removeSuffix(".0") + " day"
+    }
+
+    fun describe(): String = when (kind) {
+        Kind.SCROLL -> "ON: auto " + verb + " " + dir + ", har " + fmt(intervalMs)
+        Kind.REEL -> "ON: auto reel/video, har video khatam hone par " + fingerDirText()
+        else -> "OFF"
+    }
+
+    private fun opposite(d: String) = when (d) { "up" -> "down"; "down" -> "up"; "left" -> "right"; else -> "left" }
+    private fun fingerDir() = if (verb == "swipe") dir else opposite(dir)
+    private fun fingerDirText() = "swipe " + fingerDir()
+
+    private fun ascii(s: String): String = s.map { if (it in '\u0966'..'\u096F') ('0' + (it - '\u0966')) else it }.joinToString("")
+
+    /** "every 19 sec" -> repeat every 19 s; "2 sec" / "1 min baad" -> once after that time. Decimals and "half sec" work. */
+    fun parseTime(raw: String): TimeSpec? {
+        val low = ascii(raw.lowercase())
+        val m = TIME.find(low) ?: return null
+        val n = m.groupValues[1].toDoubleOrNull() ?: NUMW[m.groupValues[1]] ?: return null
+        val u = m.groupValues[2]
+        val mult = when { u == "ms" || u.startsWith("milli") -> 1.0; u.startsWith("min") -> 60_000.0; u.startsWith("h") || u.startsWith("ghant") -> 3_600_000.0; u.startsWith("d") -> 86_400_000.0; else -> 1000.0 }
+        val ms = (n * mult).toLong().coerceIn(100L, 7 * 86_400_000L)
+        return TimeSpec(ms, EVERYW.containsMatchIn(low))
+    }
+
+    fun isStop(raw: String): Boolean {
+        if (!running()) return false
+        val low = raw.lowercase().replace(Regex("[\\p{Punct}।]+"), " ").replace(Regex("\\s+"), " ").trim()
+        val words = low.split(" ").filter { it.isNotEmpty() }
+        if (words.isEmpty() || words.size > 6) return false
+        if (OTHER.containsMatchIn(low)) return false
+        if (!OFF.containsMatchIn(low)) return false
+        return words.size <= 3 || MODE.containsMatchIn(low) || AUTO.containsMatchIn(low) || SCROLLW.containsMatchIn(low) || REELW.containsMatchIn(low)
+    }
+
+    private fun parseDir(words: List<String>): String? = words.firstNotNullOfOrNull { DIRS[it] }
+    private fun parseVerb(words: List<String>, k: Kind): String =
+        if (words.any { it == "swipe" || it == "swiping" || it == "slide" }) "swipe" else if (words.any { it == "scroll" || it == "scrolling" }) "scroll" else if (k == Kind.REEL) "swipe" else "scroll"
+
+    fun tryHandle(t: String, raw: String = t): String? {
+        val low = t.lowercase().trim().replace(Regex("(?i)^(?:how to|kaise|kese)\\s+"), "")
+        val words = low.split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return null
+        val mode = MODE.containsMatchIn(low)
+        val auto = AUTO.containsMatchIn(low)
+        val reel = (REELW.containsMatchIn(low) && (auto || mode)) ||
+            Regex("""\bauto\s+real\s+(?:scroll|swipe)\b""").containsMatchIn(low)
+        val scrW = SCROLLW.containsMatchIn(low)
+        val scr = scrW && (auto || mode) && !reel
+        val on = ON.containsMatchIn(low); val off = OFF.containsMatchIn(low)
+        val ts = parseTime(raw)
+        val d0 = parseDir(words)
+        if ((reel || scr) && off && !on) { val was = running() || pending != Kind.NONE; stop(); return if (was) "Mode off." else "Mode pehle se off hai." }
+        if ((reel || scr) && !off && !on) return "Mode on ya off boliye."
+        if ((reel || scr) && !off) {
+            val k = if (reel) Kind.REEL else Kind.SCROLL
+            val dd = d0 ?: if (dir == "up" || dir == "down" || dir == "left" || dir == "right") dir else "down"
+            return begin(k, dd, parseVerb(words, k), ts)
+        }
+        if (pending != Kind.NONE && SystemClock.elapsedRealtime() - pendingAt < 120_000L) {
+            if (CANCEL.containsMatchIn(low)) { pending = Kind.NONE; return "Theek hai, auto mode shuru nahi kiya." }
+            if (d0 != null && words.size <= 10) { val k = pending; val pts = ts ?: pendingTs; pending = Kind.NONE; pendingTs = null; return begin(k, d0, parseVerb(words, k), pts) }
+        }
+        if (running()) {
+            if (ts != null && ts.repeat && d0 == null) {
+                if (kind == Kind.SCROLL) { intervalMs = ts.ms; return "Theek hai, ab har " + fmt(ts.ms) + " mein " + verb + " " + dir + "." }
+                reelFallbackMs = ts.ms; return "Theek hai. Video khatam hone ka pata na chale to ${fmt(ts.ms)} baad agla karunga."
+            }
+            if (d0 != null && words.size <= 8 && (scrW || words.size <= 2)) {
+                val v = parseVerb(words, kind)
+                if (ts != null && ts.repeat && kind == Kind.SCROLL) { dir = d0; verb = v; intervalMs = ts.ms; return "Theek hai, ab har " + fmt(ts.ms) + " mein " + v + " " + d0 + "." }
+                if (ts != null && !ts.repeat) { once(ts.ms, d0, v); return "Theek hai, " + fmt(ts.ms) + " baad ek baar " + v + " " + d0 + " karunga." }
+                return if (manual(d0, v)) "Ho gaya." else "Ye nahi ho paya."
+            }
+        }
+        if (!running() && pending == Kind.NONE && scrW && d0 != null && ts != null && words.size <= 10) {
+            if (ts.repeat) return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
+            if (AFTERW.containsMatchIn(low)) return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
+        }
+        return null
+    }
+
+    private fun begin(k: Kind, d: String, v: String, ts: TimeSpec?): String {
+        if (ts != null && !ts.repeat) {
+            JarvisAccessibility.instance ?: return "Auto mode ke liye Setup mein Jarvis Control (Accessibility) on kijiye."
+            once(ts.ms, d, v)
+            return fmt(ts.ms) + " baad ek baar " + v + " " + d + "."
+        }
+        if (ts != null) { if (k == Kind.SCROLL) intervalMs = ts.ms else reelFallbackMs = ts.ms } else if (k == Kind.SCROLL) intervalMs = 1000L
+        return start(k, d, v)
+    }
+
+    private fun start(k: Kind, d: String, v: String): String {
+        val acc0 = JarvisAccessibility.instance ?: return "Auto mode ke liye Setup mein Jarvis Control (Accessibility) on kijiye."
+        val cur = acc0.foregroundPkg()
+        targetPkg = if (isNeutral(cur)) "" else cur; leaveSince = 0L; manualReset = false
+        gen++
+        dir = d; verb = v; kind = k; startedAt = SystemClock.elapsedRealtime()
+        val my = gen
+        Thread { try { if (k == Kind.SCROLL) scrollLoop(my) else reelLoop(my) } catch (_: Exception) { end(my, "Auto mode mein dikkat aayi, band kar diya.") } }.apply { isDaemon = true; name = "auto-mode"; start() }
+        return if (k == Kind.SCROLL) "Scroll mode on." else "Reel mode on."
+
+    }
+
+    fun stop() { gen++; onceGen++; kind = Kind.NONE; pending = Kind.NONE; pendingTs = null }
+
+    private fun end(my: Int, msg: String) {
+        if (gen != my) return
+        gen++; kind = Kind.NONE
+        try { Bus.say("Jarvis", msg) } catch (_: Exception) { }
+    }
+
+    private fun doOnce(acc: JarvisAccessibility, d: String, v: String): Boolean =
+        if (kind == Kind.REEL) acc.swipe(if (v == "swipe") d else opposite(d)) else if (v == "swipe") acc.swipe(d) else acc.scroll(d)
+
+    private fun manual(d: String, v: String): Boolean {
+        val acc = JarvisAccessibility.instance ?: return false
+        val ok = try { doOnce(acc, d, v) } catch (_: Exception) { false }
+        manualReset = true
+        return ok
+    }
+
+    /** One single scroll / swipe after the given time. */
+    private fun once(ms: Long, d: String, v: String) {
+        val my = ++onceGen
+        Thread {
+            var left = ms
+            while (left > 0) { if (onceGen != my) return@Thread; Thread.sleep(minOf(100L, left)); left -= 100L }
+            val acc = JarvisAccessibility.instance ?: return@Thread
+            if (onceGen != my) return@Thread
+            try { doOnce(acc, d, v) } catch (_: Exception) { }
+            manualReset = true
+        }.apply { isDaemon = true; name = "auto-once"; start() }
+    }
+
+    private fun wait(ms: Long, my: Int): Boolean {
+        var left = ms
+        while (left > 0) { if (gen != my) return false; Thread.sleep(minOf(100L, left)); left -= 100L }
+        return gen == my
+    }
+
+    private fun screenOn(): Boolean = try { (JarvisApp.app.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive } catch (_: Exception) { true }
+
+    private fun isNeutral(p: String) = p.isEmpty() || p == JarvisApp.app.packageName || p == "com.android.systemui" || p.contains("launcher", true) || p.contains("inputmethod", true)
+
+    /** The mode belongs to the app it was started in. true = this app is in front, act now. Leaving the app for more than 3 seconds (home, app closed, another app) switches the mode off. */
+    private fun appGate(acc: JarvisAccessibility, my: Int): Boolean {
+        val p = acc.foregroundPkg()
+        val now = SystemClock.elapsedRealtime()
+        if (targetPkg.isEmpty()) {
+            if (!isNeutral(p)) { targetPkg = p; leaveSince = 0L }
+            else if (now - startedAt > 600_000L) end(my, "Koi app nahi khuli, isliye auto mode band kar diya.")
+            return false
+        }
+        if (p == targetPkg) { leaveSince = 0L; return true }
+        if (leaveSince == 0L) leaveSince = now
+        if (now - leaveSince > 8000L) end(my, "App band ya chhod di gayi, isliye auto mode band kar diya.")
+        return false
+    }
+
+    private fun scrollLoop(my: Int) {
+        while (gen == my) {
+            if (!wait(intervalMs, my)) return
+            val acc = JarvisAccessibility.instance ?: run { end(my, "Accessibility band ho gayi, auto mode ruk gaya."); return }
+            if (!screenOn()) continue
+            if (!appGate(acc, my)) continue
+            if (manualReset) { manualReset = false; continue }
+            try { if (verb == "swipe") acc.swipe(dir) else acc.scroll(dir) } catch (_: Exception) { }
+        }
+    }
+
+    private fun reelLoop(my: Int) {
+        var lastSwipe = SystemClock.elapsedRealtime(); var maxSeen = 0f; var sawProgress = false
+        var anchor: Long? = null; var maxD = 0; var lastHashAt = 0L; var hashWorks = false
+        while (gen == my) {
+            if (!wait(350, my)) return
+            val acc = JarvisAccessibility.instance ?: run { end(my, "Accessibility band ho gayi, auto mode ruk gaya."); return }
+            var now = SystemClock.elapsedRealtime()
+            if (!screenOn()) { lastSwipe = now; continue }
+            if (!appGate(acc, my)) { lastSwipe = now; maxSeen = 0f; sawProgress = false; anchor = null; maxD = 0; continue }
+            if (manualReset) { manualReset = false; lastSwipe = now; maxSeen = 0f; sawProgress = false; anchor = null; maxD = 0; continue }
+            val since = now - lastSwipe
+            if (since > 1200 && acc.adOnScreen()) { acc.swipe(fingerDir()); lastSwipe = SystemClock.elapsedRealtime(); maxSeen = 0f; sawProgress = false; anchor = null; maxD = 0; continue }
+            var done = false
+            val p = acc.videoProgress()
+            if (p != null) {
+                sawProgress = true
+                if (p > maxSeen) maxSeen = p
+                if (since > 1500 && (p >= 0.97f || (maxSeen >= 0.8f && p < maxSeen - 0.4f))) done = true
+            }
+            if (!done && !sawProgress && since >= 800 && now - lastHashAt >= 700) {
+                val h = acc.frameHash()
+                lastHashAt = SystemClock.elapsedRealtime()
+                if (h != null) {
+                    hashWorks = true
+                    val a = anchor
+                    if (a == null) anchor = h
+                    else {
+                        val dist = java.lang.Long.bitCount(h xor a)
+                        if (dist > maxD) maxD = dist
+                        if (maxD >= 16 && since >= 4000 && dist <= 4) done = true
+                    }
+                }
+            }
+            now = SystemClock.elapsedRealtime()
+            if (!done) {
+                if (!sawProgress && !hashWorks && now - lastSwipe >= reelFallbackMs) done = true
+                else if (now - lastSwipe >= 200_000L) done = true
+            }
+            if (done) { acc.swipe(fingerDir()); lastSwipe = SystemClock.elapsedRealtime(); maxSeen = 0f; sawProgress = false; anchor = null; maxD = 0 }
+        }
+    }
+}
