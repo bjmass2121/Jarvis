@@ -348,6 +348,12 @@ class SetupActivity : Activity() {
             granted(mediaPerm), "Allow photos") {
             if (!granted(mediaPerm)) requestPermissions(arrayOf(mediaPerm), 77)
         }
+        section("Notification digest (optional)",
+            "Jarvis ko last 25 notifications phone memory mein hi rakhne aur unka local summary/search dene ke liye access dein. Content cloud par nahi bheja jata; app process band hone par ye temporary list clear ho sakti hai.",
+            Notes.enabled, "Notification access settings kholiye") {
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            catch (_: Exception) { Toast.makeText(this, "Android Settings mein Notification access kholiye.", Toast.LENGTH_LONG).show() }
+        }
 
         // 3. accessibility
         section("3. Phone control (Accessibility)",
