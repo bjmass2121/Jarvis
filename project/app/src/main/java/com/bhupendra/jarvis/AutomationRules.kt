@@ -124,7 +124,7 @@ object AutomationRules {
 
     fun handleTrigger(c: Context, trigger: String) {
         all(c).filter { it.trigger == trigger }.forEach { rule ->
-            Thread(name = "jarvis-auto-${rule.id}") { executeRule(c, rule) }.start()
+            Thread(Runnable { executeRule(c, rule) }, "jarvis-auto-${rule.id}").start()
         }
     }
 
