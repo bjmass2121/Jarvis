@@ -278,6 +278,11 @@ ${UserModel.promptBlock(false)}
                 silentReply = false; spokenLive = false; lastRoute = "phone par, bina internet"
                 JarvisApp.main.post { cb(quick) }; return@thread
             }
+            val calculation = QuickMath.answer(text)
+            if (calculation != null) {
+                silentReply = false; spokenLive = false; lastRoute = "local calculation"
+                JarvisApp.main.post { cb(calculation) }; return@thread
+            }
             if (Regex("(?i)\\b(unlock|un-lock|अनलॉक)\\b.*\\b(phone|fone|mobile|screen|device|d)\\b|\\b(phone|mobile|screen)\\b.*\\bunlock\\b").containsMatchIn(text)) {
                 silentReply = false; spokenLive = false; lastRoute = "phone par, bina internet"
                 JarvisApp.main.post { cb("Ye lock kholne ka command hai, call ka nahi. Android security ki wajah se main lock screen ka PIN, pattern ya fingerprint khud nahi hata sakta, isliye maine kisi ko call ya search nahi kiya. Aap phone unlock kijiye, phir agla command boliye.") }; return@thread
@@ -837,6 +842,117 @@ ${UserModel.promptBlock(false)}
             return "Image ban gayi, Pictures/Jarvis mein save karke khol di."
         }
         return "Image nahi bani."
+    }
+}
+
+/** Evaluates simple spoken arithmetic locally without sending it to the AI service. */
+internal object QuickMath {
+    private val maxValue = java.math.BigDecimal("1000000000000000000")
+    private val context = java.math.MathContext(18, java.math.RoundingMode.HALF_UP)
+
+    fun answer(raw: String): String? {
+        if (raw.length > 100) return null
+        var expression = raw.lowercase().trim()
+            .replace(Regex("^(?:hey\\s+)?jarvis[\\s,]+"), "")
+            .replace(Regex("^(?:please\\s+)?(?:what is|what's|calculate|compute|solve|kitna hota hai|kitna hua)\\s+"), "")
+            .replace(Regex("[?!.।]+$"), "")
+            .replace(Regex("\\b(?:multiplied by|multiply by|times)\\b|×"), "*")
+            .replace(Regex("\\b(?:divided by|divide by)\\b|÷"), "/")
+            .replace(Regex("\\b(?:plus|add)\\b"), "+")
+            .replace(Regex("\\bminus\\b"), "-")
+            .replace(Regex("\\b(?:modulo|mod)\\b"), "%")
+            .replace(Regex("\\s+"), "")
+
+        if (!expression.matches(Regex("[0-9.+*/%()\\-]+"))) return null
+        if (Regex("\\d+(?:\\.\\d+)?").findAll(expression).count() < 2) return null
+        if (!Regex("[+*/%\\-]").containsMatchIn(expression)) return null
+
+        return try {
+            val value = Parser(expression).parse()
+            "Jawab: ${value.stripTrailingZeros().toPlainString()}"
+        } catch (_: DivisionByZero) {
+            "Zero se divide nahi kar sakte."
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private class DivisionByZero : RuntimeException()
+
+    private class Parser(private val source: String) {
+        private var position = 0
+
+        fun parse(): java.math.BigDecimal {
+            val value = sum()
+            if (position != source.length) throw IllegalArgumentException("Unexpected token")
+            return bounded(value)
+        }
+
+        private fun sum(): java.math.BigDecimal {
+            var value = product()
+            while (position < source.length) {
+                value = when (source[position]) {
+                    '+' -> { position++; bounded(value.add(product(), context)) }
+                    '-' -> { position++; bounded(value.subtract(product(), context)) }
+                    else -> return value
+                }
+            }
+            return value
+        }
+
+        private fun product(): java.math.BigDecimal {
+            var value = unary()
+            while (position < source.length) {
+                value = when (source[position]) {
+                    '*' -> { position++; bounded(value.multiply(unary(), context)) }
+                    '/' -> {
+                        position++
+                        val divisor = unary()
+                        if (divisor.compareTo(java.math.BigDecimal.ZERO) == 0) throw DivisionByZero()
+                        bounded(value.divide(divisor, context))
+                    }
+                    '%' -> {
+                        position++
+                        val divisor = unary()
+                        if (divisor.compareTo(java.math.BigDecimal.ZERO) == 0) throw DivisionByZero()
+                        bounded(value.remainder(divisor, context))
+                    }
+                    else -> return value
+                }
+            }
+            return value
+        }
+
+        private fun unary(): java.math.BigDecimal {
+            if (position < source.length && source[position] == '+') {
+                position++
+                return unary()
+            }
+            if (position < source.length && source[position] == '-') {
+                position++
+                return bounded(unary().negate(context))
+            }
+            if (position < source.length && source[position] == '(') {
+                position++
+                val value = sum()
+                if (position >= source.length || source[position] != ')') throw IllegalArgumentException("Missing parenthesis")
+                position++
+                return value
+            }
+            val start = position
+            while (position < source.length && (source[position].isDigit() || source[position] == '.')) position++
+            if (start == position || position - start > 18) throw IllegalArgumentException("Invalid number")
+            return try {
+                bounded(java.math.BigDecimal(source.substring(start, position), context))
+            } catch (_: NumberFormatException) {
+                throw IllegalArgumentException("Invalid number")
+            }
+        }
+
+        private fun bounded(value: java.math.BigDecimal): java.math.BigDecimal {
+            if (value.precision() > 18 || value.abs() > maxValue) throw IllegalArgumentException("Number too large")
+            return value
+        }
     }
 }
 
