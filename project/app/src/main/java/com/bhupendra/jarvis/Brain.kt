@@ -263,10 +263,11 @@ ${UserModel.promptBlock(false)}
 
     fun handle(textIn: String, onSentence: ((String) -> Unit)? = null, cbRaw: (String) -> Unit) {
         val text = textIn
+        val requestStartedAt = android.os.SystemClock.elapsedRealtime()
         sink = onSentence
         val myGen = abortGen
         lastRoute = ""
-        val cb: (String) -> Unit = { r -> if (abortGen == myGen) { RouteStats.record(lastRoute); try { ActionLog.add(text, r) } catch (_: Exception) { }; cbRaw(r) } }
+        val cb: (String) -> Unit = { r -> if (abortGen == myGen) { RouteStats.record(lastRoute, android.os.SystemClock.elapsedRealtime() - requestStartedAt); try { ActionLog.add(text, r) } catch (_: Exception) { }; cbRaw(r) } }
         thread(name = "brain") {
             val text = try { ForeignText.toHinglish(textIn) } catch (_: Exception) { textIn }
             if (abortGen != myGen) return@thread
@@ -309,6 +310,11 @@ ${UserModel.promptBlock(false)}
             if (healthReply != null) {
                 silentReply = false; spokenLive = false; lastRoute = "local device health"
                 JarvisApp.main.post { cb(healthReply) }; return@thread
+            }
+            val speedReport = RouteStats.speedReport(text)
+            if (speedReport != null) {
+                silentReply = false; spokenLive = false; lastRoute = "local speed report"
+                JarvisApp.main.post { cb(speedReport) }; return@thread
             }
             val conversion = QuickConvert.answer(text)
             if (conversion != null) {

@@ -605,7 +605,11 @@ class SetupActivity : Activity() {
             else "Local: ${routeStats.local} (${routeStats.localPercent}%)   AI: ${routeStats.ai}   Unclassified: ${routeStats.unknown}",
             15f, Ui.CYAN, true))
         stats.addView(Ui.text(this,
-            "Sirf is phone par command-routing counts save hote hain; command text upload nahi hota. Ye voice/device commands ka estimate hai, AI Chat ka count isme shamil nahi.",
+            if (routeStats.localLatencyMs.isEmpty()) "Local latency: timing collect ho rahi hai. Voice command bolkar dobara dekhein."
+            else "Recent local command handling: average ${routeStats.averageLocalMs} ms; p95 ${routeStats.p95LocalMs} ms (${routeStats.localLatencyMs.size} samples).",
+            13.5f, Ui.TEXT))
+        stats.addView(Ui.text(this,
+            "Counts aur latency samples isi phone par hote hain; command text nahi. Ye measurement speech recognition aur Android ke baad ke animations ko include nahi karti. Poochiye: 'speed report'. AI Chat is count mein nahi.",
             13f, Ui.DIM))
         if (routeStats.total > 0) stats.addView(Ui.button(this, "Reset counts") {
             android.app.AlertDialog.Builder(this).setTitle("Reset local/AI counts?")
