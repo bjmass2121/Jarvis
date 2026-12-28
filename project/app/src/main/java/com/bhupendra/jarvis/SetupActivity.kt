@@ -481,6 +481,35 @@ class SetupActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         list.addView(automations, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        val shortcuts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        shortcuts.addView(Ui.text(this, "14. Personal command shortcuts", 16f, Ui.TEXT, true))
+        shortcuts.addView(Ui.text(this,
+            "Ek short naam ko ek safe local action se link karein. Phir boliye: 'run shortcut <naam>' ya '<naam> shortcut chalao'.",
+            13.5f, Ui.DIM))
+        for (shortcut in PersonalShortcuts.all(this)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            row.addView(Ui.text(this, "${shortcut.name}\n${shortcut.action}", 13.5f, Ui.TEXT),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(Ui.button(this, "Delete") {
+                android.app.AlertDialog.Builder(this).setTitle("Delete ${shortcut.name}?")
+                    .setMessage("Ye personal shortcut delete ho jayega.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        PersonalShortcuts.delete(this, shortcut.name)
+                        Backup.saveAsync(true)
+                        build()
+                    }.show()
+            })
+            shortcuts.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        shortcuts.addView(Ui.button(this, "Create personal shortcut") { showShortcutEditor() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(shortcuts, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
         val routeStats = RouteStats.snapshot()
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -540,6 +569,41 @@ class SetupActivity : Activity() {
                 } else {
                     Backup.saveAsync(true)
                     Toast.makeText(this, "Routine saved. Say: Jarvis, run routine ${name.text}.", Toast.LENGTH_LONG).show()
+                    dialog.dismiss()
+                    build()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showShortcutEditor() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val name = Ui.input(this, "Shortcut name (e.g. focus)", "")
+        val action = Ui.input(this, "One safe action", "")
+        form.addView(Ui.text(this,
+            "Examples: wifi on, bluetooth off, do not disturb on, volume 35 percent, brightness auto, open YouTube.",
+            13f, Ui.DIM))
+        form.addView(name)
+        form.addView(action, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Create personal shortcut")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val error = PersonalShortcuts.save(this, name.text.toString(), action.text.toString())
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                } else {
+                    Backup.saveAsync(true)
+                    Toast.makeText(this, "Shortcut saved. Say: run shortcut ${name.text}.", Toast.LENGTH_LONG).show()
                     dialog.dismiss()
                     build()
                 }
