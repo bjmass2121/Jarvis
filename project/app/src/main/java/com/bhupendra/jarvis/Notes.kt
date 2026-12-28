@@ -114,6 +114,10 @@ object Notes {
         while (items.size > 25) items.removeAt(0)
     }
 
+    fun enforcePrivacyFilter() = synchronized(items) {
+        items.removeAll { !NotificationPrivacy.accepts(JarvisApp.app, it.pkg) }
+    }
+
     private fun accessHelp(): String {
         Device.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         return "Notification access allow nahi hai. Jarvis ko chalu kar dijiye, phir dobara boliye."
@@ -160,7 +164,9 @@ class JarvisNotifications : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         try {
             val n = sbn.notification
-            if (sbn.packageName == packageName || sbn.isOngoing || (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+            if (sbn.packageName == packageName || sbn.isOngoing ||
+                (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0 ||
+                !NotificationPrivacy.accepts(this, sbn.packageName)) return
             val ex = n.extras
             val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
             val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()

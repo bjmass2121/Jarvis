@@ -354,6 +354,36 @@ class SetupActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             catch (_: Exception) { Toast.makeText(this, "Android Settings mein Notification access kholiye.", Toast.LENGTH_LONG).show() }
         }
+        val allowedPackages = NotificationPrivacy.allowedPackages(this)
+        val filterLabel = if (NotificationPrivacy.isFilterEnabled(this)) {
+            "Private mode: only ${allowedPackages.size} selected app(s) are retained."
+        } else "Private mode off: recent notifications from apps may be retained temporarily."
+        val privacy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        privacy.addView(Ui.text(this, "Notification privacy filter", 16f, Ui.TEXT, true))
+        privacy.addView(Ui.text(this,
+            "Enable selected-app-only mode to keep notification content only from apps you choose. Other apps are ignored before storage/scans, and changing the filter also removes now-disallowed cached items. Zero selected apps means none are kept.",
+            13.5f, Ui.DIM))
+        val privacySummary = Ui.text(this, filterLabel, 13.5f, Ui.CYAN)
+        privacy.addView(privacySummary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        privacy.addView(Ui.button(this, "Choose apps to retain") { showNotificationAppPicker() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        privacy.addView(Switch(this).apply {
+            text = "Only retain selected apps"
+            setTextColor(Ui.TEXT)
+            isChecked = NotificationPrivacy.isFilterEnabled(this@SetupActivity)
+            setOnCheckedChangeListener { _, checked ->
+                NotificationPrivacy.setFilterEnabled(this@SetupActivity, checked)
+                Notes.enforcePrivacyFilter()
+                privacySummary.text = if (checked) {
+                    "Private mode: only ${NotificationPrivacy.allowedPackages(this@SetupActivity).size} selected app(s) are retained."
+                } else "Private mode off: recent notifications from apps may be retained temporarily."
+            }
+        })
+        list.addView(privacy, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
         // 3. accessibility
         section("3. Phone control (Accessibility)",
@@ -640,6 +670,27 @@ class SetupActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun showNotificationAppPicker() {
+        val apps = NotificationPrivacy.launcherApps(this)
+        if (apps.isEmpty()) {
+            Toast.makeText(this, "Selectable apps nahi mile.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val saved = NotificationPrivacy.allowedPackages(this)
+        val selected = BooleanArray(apps.size) { apps[it].first in saved }
+        val labels = apps.map { it.second }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Apps allowed in notification history")
+            .setMultiChoiceItems(labels, selected) { _, which, checked -> selected[which] = checked }
+            .setPositiveButton("Save") { _, _ ->
+                NotificationPrivacy.setAllowedPackages(this, apps.indices.filter { selected[it] }.map { apps[it].first }.toSet())
+                Notes.enforcePrivacyFilter()
+                build()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun showAutomationEditor() {

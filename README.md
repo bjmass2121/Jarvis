@@ -23,3 +23,5 @@ Personal Command Shortcuts map a custom name to one allowlisted local action. Cr
 Proactive Device Health is available with `device health`; it reports battery/charging, free storage, and network locally. With the guardian enabled in Setup, Jarvis can show a startup warning at 15% battery or 10% free storage.
 
 Local Notification Digest requires Notification access enabled from Setup. It keeps at most 25 recent notifications temporarily in device memory. Say `notification summary`, `notification summary last hour`, `notifications from WhatsApp`, or `search notifications for <word>`; say `clear notification history` to erase that temporary list. These commands do not send notification text to AI.
+
+The Notification privacy filter in Setup can restrict retention to selected launcher apps. Enable “Only retain selected apps” and choose apps; notifications from all other apps are discarded before local storage and keyword scans. An empty selection while filtering is on means no app notifications are retained.
