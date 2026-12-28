@@ -205,9 +205,9 @@ class SetupActivity : Activity() {
         list.addView(Ui.text(this, "Speech recognition", 16f, Ui.TEXT, true).apply {
             setPadding(0, dp(12), 0, dp(2))
         })
-        list.addView(Ui.text(this, "Prefer Android's on-device speech recognizer when available. This can improve privacy and response speed; an offline Hindi model may need to be installed in Android speech settings.", 13f, Ui.DIM))
+        list.addView(Ui.text(this, "Online recognition is usually better for mixed Hindi-English and Bluetooth microphones. Offline keeps speech on-device, but accuracy depends on the Hindi model installed in Android speech settings.", 13f, Ui.DIM))
         list.addView(Switch(this).apply {
-            text = "Prefer offline speech"
+            text = "Prefer offline speech (more private; may be less accurate)"
             setTextColor(Ui.TEXT)
             isChecked = Prefs.preferOfflineSpeech
             setOnCheckedChangeListener { _, enabled -> Prefs.preferOfflineSpeech = enabled }

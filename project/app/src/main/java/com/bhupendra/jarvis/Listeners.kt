@@ -185,8 +185,11 @@ class CommandEar(private val c: Context, private val onText: (String) -> Unit, p
             override fun onResults(b: Bundle?) {
                 if (done) return
                 done = true
-                val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                val raw = b?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull() ?: -1f
+                val candidates = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                val scores = b?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                val best = scores?.indices?.filter { it < candidates.size && scores[it] >= 0f }?.maxByOrNull { scores[it] } ?: 0
+                val t = candidates.getOrNull(best).orEmpty()
+                val raw = scores?.getOrNull(best) ?: -1f
                 lastConfidence = if (raw > 0f) raw else -1f
                 destroy()
                 val fixed = Speller.fix(t)
@@ -198,12 +201,12 @@ class CommandEar(private val c: Context, private val onText: (String) -> Unit, p
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Prefs.language)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Prefs.language)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, Prefs.preferOfflineSpeech)
             .putExtra("android.speech.extra.ADDITIONAL_LANGUAGES", arrayOf("en-IN", "hi-IN", "en-US"))
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.packageName)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
-            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
         r.startListening(i)
         guard.postDelayed(noStart, 6000)
         guard.postDelayed(noResult, 20000)

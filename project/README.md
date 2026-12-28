@@ -4,8 +4,8 @@
 Android phone ke andar chalne wala voice assistant. "Jarvis" bolne par sunta hai, Gemini AI se samajhta hai (jab zarurat ho), aur phone ko khud chalata hai. Package: `com.bhupendra.jarvis`.
 
 ## 2. Kaise kaam karta hai (flow)
-1. Wake word "Jarvis" (Vosk, offline) ya reactor dabane par mic on hota hai.
-2. Aapki awaz text banti hai (Google speech, offline ko preference).
+1. Wake word "Jarvis" (Vosk, offline) ya reactor dabane par mic on hota hai; Bluetooth headset mic route tayyar hone ke baad hi capture shuru hota hai.
+2. Aapki awaz text banti hai (Google speech); mixed Hindi-English ke liye online recognition default hai. Setup mein offline recognition chunein agar privacy zyada zaroori ho, lekin accuracy device ke installed Hindi model par depend karegi.
 3. **Instant.kt** pehle check karta hai: agar command seedhi hai (app kholna, settings, torch...) to turant phone par chala deta hai - Gemini aur internet ke bina.
 4. Warna **Brain.kt** Gemini ko bhejta hai. Jawab stream hota hai aur pehla vakya aate hi bolna shuru ho jata hai. Gemini zarurat par tools (neeche list) chalata hai.
 5. Gemini fail ho (503/429/limit) to agle model par apne-aap chala jata hai.

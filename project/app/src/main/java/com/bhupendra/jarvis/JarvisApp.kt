@@ -50,7 +50,7 @@ object Prefs {
         get() = sp.getString("lang", "hi-IN")!!
         set(v) = sp.edit().putString("lang", v).apply()
     var preferOfflineSpeech: Boolean
-        get() = sp.getBoolean("prefer_offline_speech", true)
+        get() = sp.getBoolean("prefer_offline_speech", false)
         set(v) = sp.edit().putBoolean("prefer_offline_speech", v).apply()
     var voiceRoutines: String
         get() = sp.getString("voice_routines", "[]")!!
