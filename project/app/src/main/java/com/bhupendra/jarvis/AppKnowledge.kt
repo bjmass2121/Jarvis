@@ -104,8 +104,61 @@ object AppKnowledge {
             "\nSirf button/option ke naam yaad rakhta hoon, messages ya personal text nahi. 'app memory bhool jao' bolkar sab hata sakte hain."
     }
 
+    private fun currentScreenMap(query: String): String {
+        val acc = JarvisAccessibility.instance
+            ?: return "Current app ka screen map padhne ke liye Setup mein Jarvis Control (Accessibility) on kijiye."
+        val pkg = acc.foregroundPkg()
+        if (pkg == "unknown") return "Abhi koi readable app screen foreground mein nahi hai."
+        if (GameAgent.isBlocked(pkg, "")) return "Ye secure/payment app lagta hai; main iska screen map nahi padhunga."
+        val app = try {
+            val info = JarvisApp.app.packageManager.getApplicationInfo(pkg, 0)
+            JarvisApp.app.packageManager.getApplicationLabel(info).toString()
+        } catch (_: Exception) { pkg }
+        val dm = acc.resources.displayMetrics
+        val width = dm.widthPixels.coerceAtLeast(1)
+        val height = dm.heightPixels.coerceAtLeast(1)
+        val lines = acc.screenItems().asSequence()
+            .filter { (it.clickable || it.node.isCheckable) && !it.node.isPassword && !it.node.isEditable }
+            .mapNotNull {
+                val label = it.label.trim().replace(Regex("\\s+"), " ").take(70)
+                if (label.isBlank()) null else {
+                    val state = if (it.node.isCheckable) if (it.node.isChecked) " ON" else " OFF" else ""
+                    "$label @${it.cx * 100 / width}%,${it.cy * 100 / height}%$state"
+                }
+            }
+            .distinct().take(24).toList()
+        val known = recall(pkg, query).trim()
+        val live = if (lines.isEmpty()) "Abhi visible controls ke labels nahi mile."
+            else "Is screen par dikh rahe buttons/controls aur unki jagah:\n" + lines.joinToString("\n")
+        val history = known.removePrefix("MEMORY of this app (learned earlier, may be outdated):").trim()
+        return buildString {
+            append("$app khula hai.\n").append(live)
+            if (history.isNotBlank()) append("\n\nIs app mein pehle dekhe gaye controls/kaam (screen badalne par ho sakte hain):\n").append(history)
+            append("\n\nIcon ya button ka matlab samajhne ke liye bolo: “screen samjhao”.")
+        }.take(4000)
+    }
+
+    private fun explainCurrentScreen(): String {
+        val acc = JarvisAccessibility.instance
+            ?: return "Screen samajhne ke liye Setup mein Jarvis Control (Accessibility) on kijiye."
+        if (GameAgent.isBlocked(acc.foregroundPkg(), "")) return "Ye secure/payment app lagta hai; main iska screen analysis nahi karunga."
+        if (Prefs.apiKey.isBlank()) return "Screen ke icons ka matlab batane ke liye Setup mein AI key chahiye. Button names aur positions offline dekhne ke liye bolo: “screen par kya hai”."
+        return Brain.visionAsk("Explain the visible Android screen in the user's language. Identify the app, current page purpose, visible controls, and where common settings or buttons are. Do not repeat passwords, message contents, names, phone numbers, or other private text. Distinguish visible facts from guesses.")
+    }
+
     fun handle(text: String): String? {
         val t = text.lowercase()
+        if (Regex("(?:screen|स्क्रीन).*(?:samjhao|samjha|explain|meaning|matlab)|(?:explain|describe).*(?:screen|स्क्रीन)").containsMatchIn(t))
+            return explainCurrentScreen()
+        val asksMap = Regex(
+            "(?:\\b(?:screen|app)\\s+map\\b|" +
+                "\\b(?:where|kahan|kaha|kidhar)\\b.*\\b(?:settings?|buttons?|controls?|options?|menu|app|screen)\\b|" +
+                "\\b(?:settings?|buttons?|controls?|options?|menu)\\b.*\\b(?:where|kahan|kaha|kidhar)\\b|" +
+                "\\b(?:what|kya|kaun|which)\\b.*\\b(?:this app|current app|is app|iss app|screen|buttons?|controls?|settings?|features|options?)\\b|" +
+                "\\b(?:this app|current app|is app|iss app|screen)\\b.*\\b(?:kya|kaun|what|features|controls?|buttons?|settings?|options?)\\b|" +
+                "सेटिंग.*(?:कहाँ|कहा|किधर)|(?:ऐप|स्क्रीन).*(?:क्या|कौन|बटन|सेटिंग)"
+        ).containsMatchIn(t)
+        if (asksMap) return currentScreenMap(t)
         val mem = Regex("app memory|app knowledge|apps? ki yaad").containsMatchIn(t)
         if (mem && Regex("bhool|delete|clear|saaf|forget|hata|mita").containsMatchIn(t)) {
             dir.listFiles()?.forEach { if (it.name.endsWith(".json")) it.delete() }; synchronized(lock) { cache.clear() }
