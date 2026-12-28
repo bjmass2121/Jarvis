@@ -387,7 +387,7 @@ class SetupActivity : Activity() {
 
         // 3. accessibility
         section("3. Phone control (Accessibility)",
-            "Settings > Accessibility > Installed services / Downloaded apps > turn on 'Jarvis Control'. This lets Jarvis tap, scroll and type inside apps.",
+            "Settings > Accessibility > Installed services / Downloaded apps > turn on 'Jarvis Control'. This lets Jarvis read visible controls and their positions, tap, scroll and type inside apps. Say 'app ke controls batao' for a local screen map or 'screen samjhao' for a one-time AI visual explanation. Android requires you to enable Accessibility here; Jarvis cannot grant it or approve screen-casting prompts automatically.",
             JarvisAccessibility.enabled, "Accessibility kholiye") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 
         // 4. wake word model

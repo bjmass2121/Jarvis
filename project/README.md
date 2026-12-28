@@ -54,7 +54,13 @@ Android phone ke andar chalne wala voice assistant. "Jarvis" bolne par sunta hai
 - `remember` - User ke baare mein koi baat hamesha ke liye yaad rakho.
 - `forget` - Yaad ki hui baat bhool jao.
 
-## 5. Files ka naksha
+## 5. Screen samajhna
+- `screen par kya hai` - Current app aur visible text ko phone par locally padho.
+- `app ke controls batao` / `settings kahan hain` - Visible controls aur positions, saath hi app ke pehle dekhe gaye controls/steps dikhata hai.
+- `screen samjhao` - Ek baar current screenshot ko configured AI se explain karwata hai; private app screens par iska istemal na karein.
+- Setup mein Android ke **Jarvis Control (Accessibility)** ko khud enable karna hota hai. Android screen-casting/MediaProjection consent ko app ya assistant bypass nahi kar sakta.
+
+## 6. Files ka naksha
 | File | Kaam |
 |---|---|
 | Brain.kt | Gemini se baat, streaming, fallback, tools, prompt, memory |
