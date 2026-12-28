@@ -284,6 +284,11 @@ ${UserModel.promptBlock(false)}
                 silentReply = false; spokenLive = false; lastRoute = "local voice routine"
                 JarvisApp.main.post { cb(routineReply) }; return@thread
             }
+            val automationReply = try { AutomationRules.tryHandle(JarvisApp.app, text) } catch (_: Exception) { null }
+            if (automationReply != null) {
+                silentReply = false; spokenLive = false; lastRoute = "local automation"
+                JarvisApp.main.post { cb(automationReply) }; return@thread
+            }
             val conversion = QuickConvert.answer(text)
             if (conversion != null) {
                 silentReply = false; spokenLive = false; lastRoute = "local conversion"

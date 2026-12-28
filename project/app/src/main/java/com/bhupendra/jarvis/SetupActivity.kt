@@ -448,6 +448,39 @@ class SetupActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         list.addView(routines, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        val automations = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        automations.addView(Ui.text(this, "13. Smart device automations", 16f, Ui.TEXT, true))
+        automations.addView(Ui.text(this,
+            "Phone ke events par safe actions chalein: boot, charging, unplugged, battery low ya rozana fixed time. Actions internet/AI ke bina local chalengi.",
+            13.5f, Ui.DIM))
+        for (rule in AutomationRules.all(this)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            val time = if (rule.trigger == "daily") {
+                val t = AutomationRules.getDailyTime(this, rule.id)
+                " at ${String.format("%02d:%02d", t.first, t.second)}"
+            } else ""
+            row.addView(Ui.text(this, "${rule.name}\n${rule.trigger}$time \u2022 ${rule.actions.size} action(s)", 13.5f, Ui.TEXT),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(Ui.button(this, "Delete") {
+                android.app.AlertDialog.Builder(this).setTitle("Delete ${rule.name}?")
+                    .setMessage("Ye automation aur uske trigger delete ho jayenge.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        AutomationRules.delete(this, rule.name)
+                        Backup.saveAsync(true)
+                        build()
+                    }.show()
+            })
+            automations.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        automations.addView(Ui.button(this, "Create smart automation") { showAutomationEditor() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(automations, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
         val routeStats = RouteStats.snapshot()
         val stats = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -509,6 +542,64 @@ class SetupActivity : Activity() {
                     Toast.makeText(this, "Routine saved. Say: Jarvis, run routine ${name.text}.", Toast.LENGTH_LONG).show()
                     dialog.dismiss()
                     build()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showAutomationEditor() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val name = Ui.input(this, "Automation name (e.g. Morning start)", "")
+        val triggerNames = arrayOf("Phone boot", "Charging started", "Charging removed", "Battery low", "Every day")
+        val triggerValues = arrayOf("boot", "charging", "unplugged", "battery_low", "daily")
+        val trigger = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@SetupActivity, android.R.layout.simple_spinner_dropdown_item, triggerNames)
+        }
+        val commands = Ui.input(this, "One safe action per line", "").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 4
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        }
+        form.addView(Ui.text(this,
+            "Trigger par 1-5 safe actions chalen. Examples: wifi on, bluetooth off, dnd on, brightness 35 percent, open an installed app.",
+            13f, Ui.DIM))
+        form.addView(name)
+        form.addView(Ui.text(this, "Trigger", 13f, Ui.DIM), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        form.addView(trigger)
+        form.addView(commands, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Create smart automation")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val selected = triggerValues[trigger.selectedItemPosition]
+                val error = AutomationRules.save(this, name.text.toString(), selected, commands.text.toString())
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                } else {
+                    Backup.saveAsync(true)
+                    val ruleName = name.text.toString().trim().replace(Regex("\\s+"), " ")
+                    dialog.dismiss()
+                    if (selected == "daily") {
+                        val rule = AutomationRules.all(this).firstOrNull { it.name.equals(ruleName, ignoreCase = true) }
+                        if (rule != null) android.app.TimePickerDialog(this, { _, h, m ->
+                            AutomationRules.setDailyTime(this, rule.id, h, m)
+                            Backup.saveAsync(true)
+                            Toast.makeText(this, "Automation saved for ${String.format("%02d:%02d", h, m)}.", Toast.LENGTH_LONG).show()
+                            build()
+                        }, 7, 0, false).show()
+                    } else {
+                        Toast.makeText(this, "Automation saved.", Toast.LENGTH_LONG).show()
+                        build()
+                    }
                 }
             }
         }
