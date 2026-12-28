@@ -125,10 +125,20 @@ object Brain {
         val appClose = Regex("^(?:please )?(?:close|exit|kill|force stop) (.+?)(?: app)?$").matchEntire(t)?.groupValues?.get(1)?.trim()
         val openTargetIsSimple = appOpen != null && appOpen.split(Regex("\\s+")).size <= 3 &&
             !Regex("\\b(chat|message|search|to|in|and|then|with)\\b").containsMatchIn(appOpen)
+        val reverseOpen = Regex("^(.+?) (?:open|launch|start|kholo|khol)(?: please)?$").matchEntire(t)?.groupValues?.get(1)?.trim()
+        val reverseClose = Regex("^(.+?) (?:app )?(?:ko )?(?:close|exit|band|off)(?: karo| kar do| kar de)?(?: please)?$").matchEntire(t)?.groupValues?.get(1)?.trim()
         val directApp = appOpen?.takeIf { openTargetIsSimple }?.let { Device.findApp(it) != null } == true ||
-            appClose?.let { Device.findAppStrict(it) != null } == true
-        val directSettings = Regex("^(?:(?:open|launch|start|show|kholo|khol) )?(?:(?:wifi|wi-fi|bluetooth|hotspot|airplane|mobile data|location|display|battery|sound|nfc|storage|language|accessibility|apps|main)(?: settings| setting)?|settings|setting)$").matches(t)
-        if (localInfo || directApp || directSettings || simpleTalk) return true
+            appClose?.let { Device.findAppStrict(it) != null } == true ||
+            reverseOpen?.let { Device.findApp(it) != null } == true ||
+            reverseClose?.let { Device.findAppStrict(it) != null } == true
+        val directSettings = Regex("^(?:(?:open|launch|start|show|kholo|khol) )?(?:(?:wifi|wi-fi|bluetooth|hotspot|airplane|mobile data|location|display|battery|sound|nfc|storage|language|accessibility|apps|main)(?: settings| setting)?|settings|setting)$").matches(t) ||
+            Regex("^(?:(?:wifi|wi-fi|bluetooth|hotspot|airplane|mobile data|location|display|battery|sound|nfc|storage|language|accessibility|apps) )?(?:settings|setting) (?:open|kholo|khol)$").matches(t)
+        val gestureWords = setOf("please", "zara", "jara", "thoda", "the", "page", "screen", "karo", "kar", "do", "de", "taraf", "side", "ek", "bar", "a", "bit")
+        val directionWords = setOf("up", "down", "left", "right", "upar", "ooper", "neeche", "niche", "baen", "bayen", "baayen", "baayein", "baye", "daen", "dayen", "daayen", "daayein", "daye")
+        val directSwipeScroll = words.firstOrNull() in setOf("swipe", "scroll", "slide") &&
+            words.any { it in directionWords } && words.drop(1).all { it in directionWords || it in gestureWords }
+        val closeCurrent = Regex("^(?:(?:please )?(?:close|exit|band)(?: the| this| current| this current)?(?: app| application)?(?: ko)?(?: karo| kar do| kar de)?|(?:the|this|current) app (?:close|band)(?: karo| kar do| kar de)?)$").matches(t)
+        if (localInfo || directApp || directSettings || directSwipeScroll || closeCurrent || simpleTalk) return true
         val allowed = setOf(
             "hey", "jarvis", "please", "plz", "zara", "jara", "mujhe", "abhi", "turn", "switch", "set", "put",
             "on", "off", "enable", "disable", "chalu", "band", "kar", "karo", "karna", "do", "de", "dena",
@@ -140,7 +150,8 @@ object Brain {
             "notifications", "quick", "settings", "open", "launch", "start", "kholo", "khol", "close", "exit", "kill",
             "force", "stop", "app", "application", "current", "the", "this", "time", "samay", "date", "tareekh",
             "charge", "charging", "what", "is", "today", "tell", "me", "show", "check", "batao", "bataiye", "kitna",
-            "hai", "ka", "status", "briefing", "morning", "good"
+            "hai", "ka", "ko", "status", "briefing", "morning", "good", "page", "screen", "please", "zara",
+            "jara", "thoda", "taraf", "side", "ek", "bar", "a", "bit", "slide", "swipe", "scroll"
         )
         if (words.any { it !in allowed && it.toIntOrNull() == null } || words.any { it in setOf("and", "aur", "then", "phir", "fir") }) return false
         val controlTargets = Regex("\\b(wifi|wi-fi|bluetooth|hot ?spot|mobile data|airplane|flight mode|location|gps|nfc|data saver|battery saver|dark mode|night light|auto rotate)\\b").findAll(t).count()
