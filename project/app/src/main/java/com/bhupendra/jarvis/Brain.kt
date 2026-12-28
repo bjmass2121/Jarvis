@@ -284,6 +284,11 @@ ${UserModel.promptBlock(false)}
                 silentReply = false; spokenLive = false; lastRoute = "local voice routine"
                 JarvisApp.main.post { cb(routineReply) }; return@thread
             }
+            val conversion = QuickConvert.answer(text)
+            if (conversion != null) {
+                silentReply = false; spokenLive = false; lastRoute = "local conversion"
+                JarvisApp.main.post { cb(conversion) }; return@thread
+            }
             val calculation = QuickMath.answer(text)
             if (calculation != null) {
                 silentReply = false; spokenLive = false; lastRoute = "local calculation"
