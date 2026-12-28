@@ -10,3 +10,5 @@ The repository now includes the extracted Android source in `project/`, with:
 - Voice speed and pitch changes through the Setup screen
 
 The build workflow uses `project/` first and keeps ZIP fallback support for older releases.
+
+Explicit, single-step device controls now take a priority offline route before screen-analysis and AI routing. The app records the local route time in its status line. This reduces avoidable work, but does not guarantee a 500 ms completion time: Android actions, speech recognition, network/AI responses, and third-party apps have variable latency. Device actions remain limited to the user's Android phone, granted permissions, and supported APIs.

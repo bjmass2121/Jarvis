@@ -111,6 +111,33 @@ object Brain {
     private val HARD = Regex("explain|why|kyun|kaise|how |compare|difference|\\bvs\\b|analy|essay|code|program|solve|calculate|step by step|samjha|detail|derive|prove|translate|summar|समझा|क्यों|कैसे|तुलना|अंतर")
     private fun isComplex(t: String) = t.trim().split(Regex("\\s+")).size > 18 || HARD.containsMatchIn(t.lowercase())
 
+    private fun isFastDeviceCommand(raw: String): Boolean {
+        if (raw.contains('?') || raw.length > 100) return false
+        val t = Instant.normalized(raw).lowercase().trim()
+        val words = t.split(Regex("\\s+"))
+        if (words.size !in 1..9 || Regex("^(what|who|when|where|why|how|should|do i|can i|is it)\\b").containsMatchIn(t)) return false
+        val allowed = setOf(
+            "hey", "jarvis", "please", "plz", "zara", "jara", "mujhe", "abhi", "turn", "switch", "set", "put",
+            "on", "off", "enable", "disable", "chalu", "band", "kar", "karo", "karna", "kar", "do", "de", "dena",
+            "wifi", "wi-fi", "bluetooth", "hotspot", "mobile", "data", "airplane", "flight", "mode", "location", "gps",
+            "nfc", "saver", "battery", "dark", "night", "light", "auto", "rotate", "volume", "brightness", "torch", "flashlight",
+            "silent", "vibrate", "ringer", "ring", "media", "up", "down", "increase", "decrease",
+            "max", "mute", "full", "percent", "level", "pause", "resume", "play", "next", "previous", "skip", "agla",
+            "agli", "pichla", "pichli", "track", "song", "gaana", "gana", "home", "back", "recents", "screenshot",
+            "notifications", "quick", "settings"
+        )
+        if (words.any { it !in allowed && it.toIntOrNull() == null } || words.any { it in setOf("and", "aur", "then", "phir", "fir") }) return false
+        val controlTargets = Regex("\\b(wifi|wi-fi|bluetooth|hot ?spot|mobile data|airplane|flight mode|location|gps|nfc|data saver|battery saver|dark mode|night light|auto rotate)\\b").findAll(t).count()
+        val levelTargets = Regex("\\b(volume|brightness|torch|flashlight|silent|vibrate|ringer)\\b").findAll(t).count()
+        val control = controlTargets == 1
+        val controlAction = Regex("\\b(on|off|enable|disable|chalu|band)\\b").containsMatchIn(t)
+        val level = levelTargets == 1
+        val levelAction = Regex("\\b(on|off|enable|disable|turn|switch|chalu|band|up|down|increase|decrease|max|mute|full|auto|[0-9]{1,3})\\b").containsMatchIn(t)
+        val simpleMedia = Regex("^(?:(?:hey )?jarvis )?(pause|resume|play|next|previous|skip|agla|agli|pichla|pichli)(?: track| song| gaana| gana)?$").matches(t)
+        val simpleNavigation = Regex("^(?:(?:hey )?jarvis )?(home|back|recents|screenshot|notifications|quick settings)$").matches(t)
+        return (control && controlAction && levelTargets == 0) || (level && levelAction && controlTargets == 0) || simpleMedia || simpleNavigation
+    }
+
     private fun chatPrompt(): String {
         val now = SimpleDateFormat("EEEE, d MMMM yyyy, h:mm a", Locale("en", "IN")).format(Date())
         val mem = Prefs.memories
@@ -259,6 +286,19 @@ ${UserModel.promptBlock(false)}
                 silentReply = false; spokenLive = false; lastRoute = "WhatsApp seedha"
                 val reply = try { Device.whatsapp(waWho, waMsg) } catch (e: Exception) { "WhatsApp message nahi ja paya: ${e.message}" }
                 JarvisApp.main.post { cb(reply) }; return@thread
+            }
+            if (isFastDeviceCommand(text) && abortGen == myGen) {
+                val routeStart = android.os.SystemClock.elapsedRealtime()
+                val direct = try { Instant.handle(text) } catch (e: Exception) {
+                    "Command nahi chala: ${e.message?.take(80)}"
+                }
+                if (direct != null && Instant.leftover == null) {
+                    silentReply = !Instant.lastSpeak
+                    spokenLive = false
+                    lastRoute = "fast local command: ${android.os.SystemClock.elapsedRealtime() - routeStart} ms"
+                    JarvisApp.main.post { cb(direct) }
+                    return@thread
+                }
             }
             val screenSong = Regex("(?i)^\\s*play\\s+(.+?)\\s+song\\s+on\\s+(?:the\\s+)?screen[.!?]*\\s*$").matchEntire(text)
                 ?: Regex("(?i)^\\s*maine\\s+(.+?)\\s+song\\s+bola\\s+tha[.!?]*\\s*$").matchEntire(text)
