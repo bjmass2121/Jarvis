@@ -42,6 +42,7 @@ jobs:
           SHA=$(sha256sum jarvis.apk | cut -d' ' -f1)
           echo "{\"versionCode\": ${{ github.run_number }}, \"apkUrl\": \"https://github.com/${{ github.repository }}/releases/download/v${{ github.run_number }}/jarvis.apk\", \"sha256\": \"$SHA\"}" > version.json
       - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
         with:
           tag_name: v${{ github.run_number }}
           make_latest: true
