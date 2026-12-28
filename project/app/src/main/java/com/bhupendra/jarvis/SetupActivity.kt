@@ -202,6 +202,17 @@ class SetupActivity : Activity() {
                 .show()
         })
 
+        list.addView(Ui.text(this, "Speech recognition", 16f, Ui.TEXT, true).apply {
+            setPadding(0, dp(12), 0, dp(2))
+        })
+        list.addView(Ui.text(this, "Prefer Android's on-device speech recognizer when available. This can improve privacy and response speed; an offline Hindi model may need to be installed in Android speech settings.", 13f, Ui.DIM))
+        list.addView(Switch(this).apply {
+            text = "Prefer offline speech"
+            setTextColor(Ui.TEXT)
+            isChecked = Prefs.preferOfflineSpeech
+            setOnCheckedChangeListener { _, enabled -> Prefs.preferOfflineSpeech = enabled }
+        })
+
         // 1. API key + name
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt()); setPadding(dp(14), dp(12), dp(14), dp(12)) }
         val ents = Providers.entries()
@@ -332,6 +343,11 @@ class SetupActivity : Activity() {
         section("2. Mic, Contacts, Call, SMS", "Required to listen, place calls and send messages.", permsOk, "Grant permission") {
             requestPermissions(basicPerms, 7)
         }
+        val mediaPerm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        section("Photos (optional)", "Only needed when you ask Jarvis to share an existing photo. It is not requested automatically at startup.",
+            granted(mediaPerm), "Allow photos") {
+            if (!granted(mediaPerm)) requestPermissions(arrayOf(mediaPerm), 77)
+        }
 
         // 3. accessibility
         section("3. Phone control (Accessibility)",
@@ -403,10 +419,100 @@ class SetupActivity : Activity() {
         }
         list.addView(mbox, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        val routines = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        routines.addView(Ui.text(this, "12. Offline voice routines", 16f, Ui.TEXT, true))
+        routines.addView(Ui.text(this,
+            "Apne roz ke safe phone actions ko ek naam dein. Banane ke baad boliye: 'Jarvis, run routine <naam>'. Har routine mein 1-5 steps; same naam dobara save karne par update hoga. Call/message/payment jaise sensitive actions allowed nahi hain.",
+            13.5f, Ui.DIM))
+        for (routine in VoiceRoutineStore.all()) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            row.addView(Ui.text(this, "${routine.name}  \u2022  ${routine.steps.size} steps\nBoliyega: run routine ${routine.name}", 13.5f, Ui.TEXT),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(Ui.button(this, "Delete") {
+                android.app.AlertDialog.Builder(this).setTitle("Delete ${routine.name}?")
+                    .setMessage("Is routine ke saved steps delete ho jayenge.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        VoiceRoutineStore.delete(routine.name)
+                        Backup.saveAsync(true)
+                        build()
+                    }.show()
+            })
+            routines.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        routines.addView(Ui.button(this, "Create voice routine") { showRoutineEditor() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(routines, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val routeStats = RouteStats.snapshot()
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.bg(this@SetupActivity, Ui.PANEL, 0x9900E5FF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        stats.addView(Ui.text(this, "13. Local-first usage", 16f, Ui.TEXT, true))
+        stats.addView(Ui.text(this,
+            if (routeStats.total == 0L) "Abhi koi voice/device command count nahi hui."
+            else "Local: ${routeStats.local} (${routeStats.localPercent}%)   AI: ${routeStats.ai}   Unclassified: ${routeStats.unknown}",
+            15f, Ui.CYAN, true))
+        stats.addView(Ui.text(this,
+            "Sirf is phone par command-routing counts save hote hain; command text upload nahi hota. Ye voice/device commands ka estimate hai, AI Chat ka count isme shamil nahi.",
+            13f, Ui.DIM))
+        if (routeStats.total > 0) stats.addView(Ui.button(this, "Reset counts") {
+            android.app.AlertDialog.Builder(this).setTitle("Reset local/AI counts?")
+                .setMessage("Sirf is phone ke command-routing counts reset honge.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset") { _, _ -> RouteStats.reset(); build() }
+                .show()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        list.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
         list.addView(Ui.button(this, if (JarvisService.running) "Jarvis is running. Go back." else "Start Jarvis", true) {
             if (granted(Manifest.permission.RECORD_AUDIO)) { Prefs.serviceWanted = true; JarvisService.start(this) }
             finish()
         })
+    }
+
+    private fun showRoutineEditor() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val name = Ui.input(this, "Routine name (e.g. Work start)", "")
+        val commands = Ui.input(this, "One safe command per line", "").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 4
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        }
+        form.addView(Ui.text(this,
+            "Allowed examples: torch off, wifi on, do not disturb on, volume 35 percent, brightness auto, play/pause, open an installed app, home, back, screenshot. Maximum 5 lines.",
+            13f, Ui.DIM))
+        form.addView(name)
+        form.addView(commands, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Create offline routine")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val error = VoiceRoutineStore.save(name.text.toString(), commands.text.toString())
+                if (error != null) {
+                    Toast.makeText(this, error, Toast.LENGTH_LONG).show()
+                } else {
+                    Backup.saveAsync(true)
+                    Toast.makeText(this, "Routine saved. Say: Jarvis, run routine ${name.text}.", Toast.LENGTH_LONG).show()
+                    dialog.dismiss()
+                    build()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun showMode(m: ModeCatalog.Mode) {

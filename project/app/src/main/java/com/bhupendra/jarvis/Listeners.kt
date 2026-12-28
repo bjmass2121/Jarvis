@@ -164,7 +164,12 @@ class CommandEar(private val c: Context, private val onText: (String) -> Unit, p
     fun start() {
         if (!SpeechRecognizer.isRecognitionAvailable(c)) { onFail(-1); return }
         done = false; ready = false
-        val r = SpeechRecognizer.createSpeechRecognizer(c)
+        val r = if (Prefs.preferOfflineSpeech && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) {
+            SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(c)
+        }
         sr = r
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(p: Bundle?) { ready = true; guard.removeCallbacks(noStart); Bus.state(JState.LISTENING, "Boliye...") }
@@ -194,6 +199,7 @@ class CommandEar(private val c: Context, private val onText: (String) -> Unit, p
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Prefs.language)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, Prefs.preferOfflineSpeech)
             .putExtra("android.speech.extra.ADDITIONAL_LANGUAGES", arrayOf("en-IN", "hi-IN", "en-US"))
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.packageName)
             .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
