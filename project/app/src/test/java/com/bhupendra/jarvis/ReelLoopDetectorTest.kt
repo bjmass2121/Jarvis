@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReelLoopDetectorTest {
-    private val sequence = listOf(0x0000L, 0xffffL, 0x0f0fL, 0xf0f0L)
+    private val sequence = listOf(0L, -1L, -6_148_914_691_236_517_206L, 6_148_914_691_236_517_205L)
 
     @Test fun detectsARepeatedShortReelLoopAfterFourSeconds() {
         val samples = listOf(
@@ -73,7 +73,13 @@ class ReelLoopDetectorTest {
     }
 
     @Test fun handlesLongHistoryWithoutChangingTheResult() {
-        val prefix = (0 until 160).map { index -> index * 1_000L to (index.toLong() * 0x1234_5678L) }
+        val prefix = mutableListOf(
+            0L to sequence[0], 1_000L to sequence[1],
+            2_000L to sequence[2], 3_000L to sequence[3]
+        )
+        for (index in 4 until 161) {
+            prefix.add(index * 1_000L to (index.toLong() * 0x1234_5678L))
+        }
         val repeated = listOf(
             165_000L to sequence[0], 166_000L to sequence[1],
             167_000L to sequence[2], 168_000L to sequence[3]
