@@ -321,10 +321,10 @@ object AutoMode {
                 }
             }
             now = SystemClock.elapsedRealtime()
-            if (!done) {
-                if (!progressActive && now - lastSwipe >= reelFallbackMs) done = true
-                else if (now - lastSwipe >= REEL_MAX_WAIT_MS) done = true
-            }
+            // Do not advance on an ordinary duration timer: long videos must be
+            // allowed to finish. The hard limit is only a last-resort safety guard
+            // for apps that expose neither an end marker nor a repeating visual loop.
+            if (!done && now - lastSwipe >= REEL_MAX_WAIT_MS) done = true
             if (done) nextSwipePending = true
             if (nextSwipePending && now >= retryAt) {
                 val moved = try { acc.swipe(fingerDir()) } catch (e: Exception) {
