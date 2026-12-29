@@ -114,12 +114,21 @@ object Updater {
         }
         val f = apkFile(ctx)
         if (apkUrl.isBlank() || sha.isBlank()) { installAfter = true; check(ctx); notifyUi("progress"); return }
-        if (f.isFile && fileSha256(f).equals(sha, true)) {
-            ready = true
-            thread(name = "installer") { installFile(ctx, f) }
+        if (f.isFile) {
+            thread(name = "installer-verify") {
+                if (f.isFile && fileSha256(f).equals(sha, true)) {
+                    ready = true
+                    installFile(ctx, f)
+                } else {
+                    f.delete()
+                    ready = false
+                    installAfter = true
+                    startDownload(ctx)
+                    notifyUi("progress")
+                }
+            }
             return
         }
-        f.delete()
         installAfter = true
         startDownload(ctx)
         notifyUi("progress")
