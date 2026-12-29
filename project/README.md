@@ -80,14 +80,19 @@ Release signing ke liye original `jarvis.keystore` aur GitHub Actions secret `JA
 
 ## 8. Jarvis kho na jaye - backup
 - `jarvis.keystore` ko kisi surakshit jagah (Drive/pen drive) mein rakhein. Isse kho diya to purani app ke upar update nahi ho payega.
-- API key aur yaaddasht (memories) ka backup app ke apne backup mechanism ke mutabik rakhein; uninstall se local-only data mit sakta hai.
+- Automatic backup mein no-password mode ab isi Android installation ke ANDROID_ID se encrypt hota hai; password-protected export mein user password use hota hai. Purane JBK2 no-password backups ko migration ke liye read karne ka fallback rakha gaya hai. Android ID / signing identity badalne (jaise factory reset ya different signing key) par automatic backup restore nahi ho sakta; zarurat ho to password-protected export bana kar safe jagah rakhein.
 
 ## 9. Known sawal
 - Wake word ke liye ek baar Setup mein model download karna hota hai.
 - Hindi bolne ke liye phone mein Hindi TTS voice install honi chahiye.
 - Wi-Fi/Bluetooth ka switch Android khud se chalu nahi karne deta; Jarvis panel kholta hai.
 
-## 10. Validation notes
+## 10. Security and repository notes
+- Android system Auto Backup is disabled because Jarvis stores API keys and provides its own encrypted backup flow.
+- The boot receiver is not externally exported; Android system broadcasts can still reach it.
+- Root-level ZIP files are historical snapshots. The canonical build source is `project/` whenever that directory exists; do not delete old snapshots until a separate backup-retention decision is made.
+
+## 11. Validation notes
 - Auto Reel end detection ko supported apps aur phone models par real-device testing ki zarurat hai; UI signals na milne par detection har app/version mein guaranteed nahi hai.
 - Release signing configuration ab hard-coded fallback password use nahi karti. Release build tabhi configure hoga jab signing secret aur original keystore dono available hon.
 - Automated Kotlin unit/instrumentation coverage abhi incomplete hai; manual device validation is not a substitute for a repeatable test suite.
