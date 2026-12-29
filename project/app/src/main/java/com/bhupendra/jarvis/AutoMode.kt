@@ -295,27 +295,8 @@ object AutoMode {
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
                     frameHistory.add(lastHashAt to h)
-                    // Detect a repeated three-frame visual sequence, not a single
-                    // coincidentally similar frame. This works for looping videos
-                    // even when no accessible progress bar is present.
-                    if (frameHistory.size >= 6) {
-                        val n = frameHistory.size
-                        val curStart = n - 3
-                        for (oldStart in 0 until curStart - 2) {
-                            val oldTime = frameHistory[oldStart].first
-                            val gap = frameHistory[curStart].first - oldTime
-                            if (gap < 8_000L) continue
-                            val oldFrames = (0..2).map { frameHistory[oldStart + it].second }
-                            val newFrames = (0..2).map { frameHistory[curStart + it].second }
-                            val oldDiversity = java.lang.Long.bitCount(oldFrames[0] xor oldFrames[2])
-                            val newDiversity = java.lang.Long.bitCount(newFrames[0] xor newFrames[2])
-                            if (oldDiversity < 8 || newDiversity < 8) continue
-                            val matches = (0..2).all {
-                                java.lang.Long.bitCount(oldFrames[it] xor newFrames[it]) <= 6
-                            }
-                            if (matches) { done = true; break }
-                        }
-                    }
+                    // Compare a varied three-frame sequence, not one coincidentally similar frame.
+                    if (ReelLoopDetector.hasRepeatedSequence(frameHistory)) done = true
                     while (frameHistory.size > 180) frameHistory.removeAt(0)
                 }
             }
