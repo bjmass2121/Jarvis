@@ -36,7 +36,7 @@ android {
 }
 
 tasks.configureEach {
-    if (name == "assembleRelease" || name == "bundleRelease") {
+    if (name == "packageRelease" || name == "assembleRelease" || name == "bundleRelease") {
         doFirst {
             check(releaseSigningAvailable) {
                 "Release signing is unavailable. Set KS_PASS and restore the original project/jarvis.keystore before building a distributable release."
