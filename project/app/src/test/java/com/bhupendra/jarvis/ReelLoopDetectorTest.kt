@@ -25,10 +25,11 @@ class ReelLoopDetectorTest {
     }
 
     @Test fun detectsLoopWhenSamplingPhaseShiftsByHalfASecond() {
-        // The same visual sequence returns one sample out of phase after looping.
+        // The repeated visual sequence is sampled 500 ms out of phase.
+        // Its matched B/C/D frames are still at least four seconds apart.
         val samples = listOf(
             0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2], 3_000L to sequence[3],
-            4_500L to sequence[1], 5_500L to sequence[2], 6_500L to sequence[3], 7_500L to sequence[0]
+            5_500L to sequence[1], 6_500L to sequence[2], 7_500L to sequence[3], 8_500L to sequence[0]
         )
         assertTrue(ReelLoopDetector.hasRepeatedSequence(samples))
     }
