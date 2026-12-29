@@ -5,46 +5,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReelLoopDetectorTest {
-    private val sequence = listOf(0x0000L, 0xffffL, 0x0f0fL)
+    private val sequence = listOf(0x0000L, 0xffffL, 0x0f0fL, 0xf0f0L)
 
-    @Test fun detectsARepeatedThreeFrameSequenceAfterMinimumGap() {
+    @Test fun detectsARepeatedShortReelLoopAfterFourSeconds() {
         val samples = listOf(
-            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2],
-            8_000L to sequence[0], 9_000L to sequence[1], 10_000L to sequence[2]
+            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2], 3_000L to sequence[3],
+            4_500L to sequence[0], 5_500L to sequence[1], 6_500L to sequence[2], 7_500L to sequence[3]
         )
         assertTrue(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
-    @Test fun toleratesSmallPerceptualHashDifferences() {
+    @Test fun toleratesOneUnstableFrameInRepeatedSequence() {
         val samples = listOf(
-            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2],
-            8_000L to sequence[0], 9_000L to (sequence[1] xor 0b11L), 10_000L to sequence[2]
+            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2], 3_000L to sequence[3],
+            5_000L to sequence[0], 6_000L to (sequence[1] xor 0b11L),
+            7_000L to 0x0f0fL, 8_000L to sequence[3]
         )
         assertTrue(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
     @Test fun rejectsStaticOrNearStaticFrames() {
-        val samples = listOf(0L to 7L, 1_000L to 7L, 2_000L to 7L, 8_000L to 7L, 9_000L to 7L, 10_000L to 7L)
+        val samples = (0..7).map { it * 1_000L to 7L }
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
     @Test fun rejectsSequencesBeforeMinimumGap() {
         val samples = listOf(
-            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2],
-            7_999L to sequence[0], 8_999L to sequence[1], 9_999L to sequence[2]
+            0L to sequence[0], 500L to sequence[1], 1_000L to sequence[2], 1_500L to sequence[3],
+            3_999L to sequence[0], 4_499L to sequence[1], 4_999L to sequence[2], 5_499L to sequence[3]
         )
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
     @Test fun rejectsDifferentSequences() {
         val samples = listOf(
-            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2],
-            8_000L to 0xaaaaL, 9_000L to 0x5555L, 10_000L to 0xf0f0L
+            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2], 3_000L to sequence[3],
+            5_000L to 0xaaaaL, 6_000L to 0x5555L, 7_000L to 0x3333L, 8_000L to 0xccccL
         )
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
-    @Test fun requiresAtLeastSixSamples() {
-        assertFalse(ReelLoopDetector.hasRepeatedSequence(listOf(0L to 0L, 1L to 1L, 2L to 2L, 8_000L to 0L, 9_000L to 1L)))
+    @Test fun requiresAtLeastEightSamples() {
+        assertFalse(ReelLoopDetector.hasRepeatedSequence(
+            listOf(0L to 0L, 1L to 1L, 2L to 2L, 3L to 3L, 5_000L to 0L, 6_000L to 1L, 7_000L to 2L)
+        ))
     }
 }
