@@ -298,7 +298,7 @@ object AutoMode {
                 // A seek close to the end should count even when the user skipped most of
                 // the video and only one progress update was observed.
                 if (since > 1800 && (
-                    (p >= 0.92f && (progressMoves >= 1 || p >= 0.98f)) ||
+                    (p >= 0.995f || (p >= 0.99f && progressMoves >= 2)) ||
                     (progressMoves >= 2 && maxSeen >= 0.8f && p < maxSeen - 0.4f)
                 )) done = true
             }
