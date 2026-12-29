@@ -29,7 +29,7 @@ object AutoMode {
     @Volatile private var dir = "down"
     @Volatile private var verb = "scroll"
     @Volatile private var intervalMs = 1000L
-    @Volatile private var reelFallbackMs = 45_000L
+    @Volatile private var reelFallbackMs: Long? = null
     @Volatile private var gen = 0
     @Volatile private var onceGen = 0
     @Volatile private var startedAt = 0L
@@ -151,7 +151,7 @@ object AutoMode {
             once(ts.ms, d, v)
             return fmt(ts.ms) + " baad ek baar " + v + " " + d + "."
         }
-        if (ts != null) { if (k == Kind.SCROLL) intervalMs = ts.ms else reelFallbackMs = ts.ms } else if (k == Kind.SCROLL) intervalMs = 1000L
+        if (k == Kind.SCROLL) intervalMs = ts?.ms ?: 1000L else reelFallbackMs = ts?.ms
         return start(k, d, v)
     }
 
@@ -290,8 +290,7 @@ object AutoMode {
                 if (progressMoves >= 2 && since > 2500 &&
                     (p >= 0.97f || (maxSeen >= 0.8f && p < maxSeen - 0.4f))) done = true
             }
-            val progressActive = progressMoves >= 2 && now - lastProgressChangeAt <= REEL_PROGRESS_STALE_MS
-            if (!done && since >= 800 && now - lastHashAt >= 1000) {
+                        if (!done && since >= 800 && now - lastHashAt >= 1000) {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
@@ -324,6 +323,7 @@ object AutoMode {
             // Do not advance on an ordinary duration timer: long videos must be
             // allowed to finish. The hard limit is only a last-resort safety guard
             // for apps that expose neither an end marker nor a repeating visual loop.
+            if (!done && reelFallbackMs?.let { now - lastSwipe >= it } == true) done = true
             if (!done && now - lastSwipe >= REEL_MAX_WAIT_MS) done = true
             if (done) nextSwipePending = true
             if (nextSwipePending && now >= retryAt) {
