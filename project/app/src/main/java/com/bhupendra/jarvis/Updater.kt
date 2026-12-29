@@ -62,10 +62,13 @@ object Updater {
                 val cur = ctx.packageManager.getPackageInfo(ctx.packageName, 0).let {
                     if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong() }
                 val code = j.optLong("versionCode", 0)
+                val url = j.optString("apkUrl")
+                val checksum = j.optString("sha256")
                 if (code > cur) {
+                    if (!ReleaseMetadata.isValid(code, url, checksum)) throw java.io.IOException("Invalid release metadata")
                     newCode = code
-                    apkUrl = j.optString("apkUrl")
-                    sha = j.optString("sha256")
+                    apkUrl = url
+                    sha = checksum
                     latest = j.optString("notes").ifBlank { "Naya version" }
                     if (!available) Bus.say("Jarvis", "An update is available. The Update button in Settings is highlighted.")
                     available = true
@@ -130,7 +133,7 @@ object Updater {
                     }
                 } }
                 val hex = md.digest().joinToString("") { "%02x".format(it) }
-                if (sha.isNotEmpty() && !hex.equals(sha, true)) { part.delete(); throw java.io.IOException("checksum") }
+                if (!hex.equals(sha, true)) { part.delete(); throw java.io.IOException("checksum") }
                 f.delete()
                 if (!part.renameTo(f)) throw java.io.IOException("rename")
                 ready = true
@@ -139,7 +142,7 @@ object Updater {
                 if (installAfter) { installAfter = false; installFile(ctx, f) }
             } catch (_: Exception) {
                 progress = -1; installAfter = false
-                notifyUi("The update could not be downloaded. Check your internet connection.")
+                notifyUi("The update could not be downloaded or verified. Check your connection and retry.")
             } finally {
                 downloading = false
                 progress = -1
