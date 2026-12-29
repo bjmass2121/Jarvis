@@ -18,7 +18,7 @@ internal object ReelLoopDetector {
 
     fun hasRepeatedSequence(
         samples: List<Pair<Long, Long>>,
-        minimumGapMs: Long = 4_000L,
+        minimumGapMs: Long = 2_500L,
         maximumFrameDistance: Int = 10,
         minimumSequenceDiversity: Int = 8,
         timeOffsetToleranceMs: Long = 750L
