@@ -29,8 +29,17 @@ jobs:
         with: { gradle-version: "8.9" }
       - name: Restore keystore
         working-directory: proj
-        run: echo "${{ secrets.JARVIS_KEYSTORE_B64 }}" | base64 -d > jarvis.keystore
-      - name: Build
+        env:
+          JARVIS_KEYSTORE_B64: ${{ secrets.JARVIS_KEYSTORE_B64 }}
+        run: |
+          test -n "$JARVIS_KEYSTORE_B64" || { echo "JARVIS_KEYSTORE_B64 secret is missing"; exit 1; }
+          printf '%s' "$JARVIS_KEYSTORE_B64" | base64 --decode > jarvis.keystore
+          test -s jarvis.keystore || { echo "Restored keystore is empty"; exit 1; }
+      - name: Run unit tests
+        working-directory: proj
+        env: { KS_PASS: "${{ secrets.JARVIS_KS_PASS }}" }
+        run: gradle testDebugUnitTest
+      - name: Build release APK
         working-directory: proj
         env: { KS_PASS: "${{ secrets.JARVIS_KS_PASS }}" }
         run: gradle assembleRelease -PverCode=${{ github.run_number }}
