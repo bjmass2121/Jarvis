@@ -88,20 +88,13 @@ internal object ReelLoopDetector {
                 node = node.previous
             }
 
-            if (maxPairwiseDistance(oldHashes) >= minimumSequenceDiversity &&
-                maxPairwiseDistance(newHashes) >= minimumSequenceDiversity
+            // The matched sequence must change from its first frame to its last;
+            // one isolated animation or overlay must not make a static screen look like a reel.
+            if (java.lang.Long.bitCount(oldHashes.first() xor oldHashes.last()) >= minimumSequenceDiversity &&
+                java.lang.Long.bitCount(newHashes.first() xor newHashes.last()) >= minimumSequenceDiversity
             ) return true
         }
         return false
     }
 
-    private fun maxPairwiseDistance(hashes: List<Long>): Int {
-        var maximum = 0
-        for (i in hashes.indices) {
-            for (j in i + 1 until hashes.size) {
-                maximum = maxOf(maximum, java.lang.Long.bitCount(hashes[i] xor hashes[j]))
-            }
-        }
-        return maximum
-    }
 }
