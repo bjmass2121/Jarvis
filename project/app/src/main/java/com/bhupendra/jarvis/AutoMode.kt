@@ -16,7 +16,6 @@ object AutoMode {
     enum class Kind { NONE, SCROLL, REEL }
     class TimeSpec(val ms: Long, val repeat: Boolean)
 
-    private const val REEL_PROGRESS_STALE_MS = 10_000L
     private const val REEL_MAX_WAIT_MS = 180_000L
     private const val REEL_SWIPE_RETRY_MS = 1_000L
     private const val REEL_MAX_SWIPE_FAILURES = 5
@@ -239,7 +238,6 @@ object AutoMode {
         var maxSeen = 0f
         var lastProgress: Float? = null
         var progressMoves = 0
-        var lastProgressChangeAt = 0L
         // Keep a short visual history. Comparing a single frame with the first frame
         // misses most reels because their opening and ending frames are rarely alike.
         val frameHistory = ArrayList<Pair<Long, Long>>()
@@ -253,7 +251,6 @@ object AutoMode {
             maxSeen = 0f
             lastProgress = null
             progressMoves = 0
-            lastProgressChangeAt = 0L
             frameHistory.clear()
             lastHashAt = 0L
             swipeFailures = 0
@@ -284,7 +281,6 @@ object AutoMode {
                 if (previous == null || kotlin.math.abs(p - previous) >= 0.01f) {
                     if (previous != null) progressMoves++
                     lastProgress = p
-                    lastProgressChangeAt = now
                 }
                 if (p > maxSeen) maxSeen = p
                 if (progressMoves >= 2 && since > 2500 &&
