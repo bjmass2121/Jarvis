@@ -16,7 +16,6 @@ object AutoMode {
     enum class Kind { NONE, SCROLL, REEL }
     class TimeSpec(val ms: Long, val repeat: Boolean)
 
-    private const val REEL_PROGRESS_STALE_MS = 10_000L
     private const val REEL_MAX_WAIT_MS = 180_000L
     private const val REEL_SWIPE_RETRY_MS = 1_000L
     private const val REEL_MAX_SWIPE_FAILURES = 5
@@ -29,7 +28,7 @@ object AutoMode {
     @Volatile private var dir = "down"
     @Volatile private var verb = "scroll"
     @Volatile private var intervalMs = 1000L
-    @Volatile private var reelFallbackMs = 45_000L
+    @Volatile private var reelFallbackMs: Long? = null
     @Volatile private var gen = 0
     @Volatile private var onceGen = 0
     @Volatile private var startedAt = 0L
@@ -151,7 +150,7 @@ object AutoMode {
             once(ts.ms, d, v)
             return fmt(ts.ms) + " baad ek baar " + v + " " + d + "."
         }
-        if (ts != null) { if (k == Kind.SCROLL) intervalMs = ts.ms else reelFallbackMs = ts.ms } else if (k == Kind.SCROLL) intervalMs = 1000L
+        if (k == Kind.SCROLL) intervalMs = ts?.ms ?: 1000L else reelFallbackMs = ts?.ms
         return start(k, d, v)
     }
 
@@ -239,7 +238,6 @@ object AutoMode {
         var maxSeen = 0f
         var lastProgress: Float? = null
         var progressMoves = 0
-        var lastProgressChangeAt = 0L
         // Keep a short visual history. Comparing a single frame with the first frame
         // misses most reels because their opening and ending frames are rarely alike.
         val frameHistory = ArrayList<Pair<Long, Long>>()
@@ -253,7 +251,6 @@ object AutoMode {
             maxSeen = 0f
             lastProgress = null
             progressMoves = 0
-            lastProgressChangeAt = 0L
             frameHistory.clear()
             lastHashAt = 0L
             swipeFailures = 0
@@ -284,39 +281,18 @@ object AutoMode {
                 if (previous == null || kotlin.math.abs(p - previous) >= 0.01f) {
                     if (previous != null) progressMoves++
                     lastProgress = p
-                    lastProgressChangeAt = now
                 }
                 if (p > maxSeen) maxSeen = p
                 if (progressMoves >= 2 && since > 2500 &&
                     (p >= 0.97f || (maxSeen >= 0.8f && p < maxSeen - 0.4f))) done = true
             }
-            val progressActive = progressMoves >= 2 && now - lastProgressChangeAt <= REEL_PROGRESS_STALE_MS
             if (!done && since >= 800 && now - lastHashAt >= 1000) {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
                     frameHistory.add(lastHashAt to h)
-                    // Detect a repeated three-frame visual sequence, not a single
-                    // coincidentally similar frame. This works for looping videos
-                    // even when no accessible progress bar is present.
-                    if (frameHistory.size >= 6) {
-                        val n = frameHistory.size
-                        val curStart = n - 3
-                        for (oldStart in 0 until curStart - 2) {
-                            val oldTime = frameHistory[oldStart].first
-                            val gap = frameHistory[curStart].first - oldTime
-                            if (gap < 8_000L) continue
-                            val oldFrames = (0..2).map { frameHistory[oldStart + it].second }
-                            val newFrames = (0..2).map { frameHistory[curStart + it].second }
-                            val oldDiversity = java.lang.Long.bitCount(oldFrames[0] xor oldFrames[2])
-                            val newDiversity = java.lang.Long.bitCount(newFrames[0] xor newFrames[2])
-                            if (oldDiversity < 8 || newDiversity < 8) continue
-                            val matches = (0..2).all {
-                                java.lang.Long.bitCount(oldFrames[it] xor newFrames[it]) <= 6
-                            }
-                            if (matches) { done = true; break }
-                        }
-                    }
+                    // Compare a varied three-frame sequence, not one coincidentally similar frame.
+                    if (ReelLoopDetector.hasRepeatedSequence(frameHistory)) done = true
                     while (frameHistory.size > 180) frameHistory.removeAt(0)
                 }
             }
@@ -324,6 +300,7 @@ object AutoMode {
             // Do not advance on an ordinary duration timer: long videos must be
             // allowed to finish. The hard limit is only a last-resort safety guard
             // for apps that expose neither an end marker nor a repeating visual loop.
+            if (!done && reelFallbackMs?.let { now - lastSwipe >= it } == true) done = true
             if (!done && now - lastSwipe >= REEL_MAX_WAIT_MS) done = true
             if (done) nextSwipePending = true
             if (nextSwipePending && now >= retryAt) {

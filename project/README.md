@@ -1,4 +1,4 @@
-# JARVIS - Poori Guide (is file mein sab kuch hai)
+# JARVIS - Poori Guide (is file mein sab kuch)
 
 ## 1. Jarvis kya hai
 Android phone ke andar chalne wala voice assistant. "Jarvis" bolne par sunta hai, Gemini AI se samajhta hai (jab zarurat ho), aur phone ko khud chalata hai. Package: `com.bhupendra.jarvis`.
@@ -68,20 +68,31 @@ Android phone ke andar chalne wala voice assistant. "Jarvis" bolne par sunta hai
 | MainActivity.kt / SetupActivity.kt / Ui.kt | Screens aur theme |
 | Updater.kt | Auto-update |
 | JarvisApp.kt | Settings, memory, model list |
-| .github/workflows/release.yml | GitHub par APK banana |
+| .github/workflows/build.yml | Canonical GitHub Actions build and release workflow |
 
 ## 6. Zaruri permissions
 Microphone, Accessibility ("Jarvis Control"), Contacts, Call, SMS, Do Not Disturb, Write settings, Display over apps, Battery optimization off, Install unknown apps (update ke liye).
 
 ## 7. Update kaise hota hai
-GitHub repo mein ZIP upload -> Actions build -> Releases mein `jarvis.apk` + `version.json`. App har 6 ghante mein `version.json` dekhti hai aur naya APK khud install karti hai (repo public honi chahiye). Signing key (`jarvis.keystore`) hamesha wahi rakhein, warna update install nahi hoga.
+Main branch par successful GitHub Actions build ke baad GitHub Release mein `jarvis.apk` aur `version.json` publish hote hain. App update check ke dauran naya version detect karke APK download aur SHA-256 verify kar sakti hai. Android ki security ke karan installation ke liye user confirmation aur zarurat par "Install unknown apps" permission deni pad sakti hai. Sirf workflow artifact ya feature-branch build in-app updater mein nahi dikhta.
+
+Release signing ke liye original `jarvis.keystore` aur GitHub Actions secret `JARVIS_KS_PASS` / `JARVIS_KEYSTORE_B64` zaruri hain. Inhe kabhi repository mein commit na karein. Keystore kho gaya to existing installed app ke upar compatible update sign karna mumkin nahi ho sakta.
 
 ## 8. Jarvis kho na jaye - backup
 - `jarvis.keystore` ko kisi surakshit jagah (Drive/pen drive) mein rakhein. Isse kho diya to purani app ke upar update nahi ho payega.
-- `Jarvis-all-code.txt` aur `jarvis-repo-upload.zip` sambhal kar rakhein.
-- API key aur yaaddasht (memories) sirf phone ke andar hain; app uninstall karne par mit jati hain.
+- Automatic backup mein no-password mode ab isi Android installation ke ANDROID_ID se encrypt hota hai; password-protected export mein user password use hota hai. Purane JBK2 no-password backups ko migration ke liye read karne ka fallback rakha gaya hai. Android ID / signing identity badalne (jaise factory reset ya different signing key) par automatic backup restore nahi ho sakta; zarurat ho to password-protected export bana kar safe jagah rakhein.
 
 ## 9. Known sawal
 - Wake word ke liye ek baar Setup mein model download karna hota hai.
 - Hindi bolne ke liye phone mein Hindi TTS voice install honi chahiye.
 - Wi-Fi/Bluetooth ka switch Android khud se chalu nahi karne deta; Jarvis panel kholta hai.
+
+## 10. Security and repository notes
+- Android system Auto Backup is disabled because Jarvis stores API keys and provides its own encrypted backup flow.
+- The boot receiver is not externally exported; Android system broadcasts can still reach it.
+- Root-level ZIP files are historical snapshots. The canonical build source is `project/` whenever that directory exists; do not delete old snapshots until a separate backup-retention decision is made.
+
+## 11. Validation notes
+- Auto Reel end detection ko supported apps aur phone models par real-device testing ki zarurat hai; UI signals na milne par detection har app/version mein guaranteed nahi hai.
+- Release signing configuration ab hard-coded fallback password use nahi karti. Release build tabhi configure hoga jab signing secret aur original keystore dono available hon.
+- CI ab release metadata aur reel-loop detection ke JUnit tests chalata hai. Broader Kotlin unit/instrumentation coverage abhi incomplete hai; Instagram/YouTube/Facebook aur alag OEM phones par real-device validation abhi bhi zaruri hai.
