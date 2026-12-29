@@ -22,9 +22,8 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Keeps an encrypted copy of the keys, settings, memory, chats and projects in Downloads/Jarvis (outside the app's own data),
- * so "Clear storage / Clear data" no longer loses them: the app restores itself on the next start.
- * The file is encrypted with a key made from this phone's ANDROID_ID, so other apps cannot read it.
+ * Keeps an encrypted copy of the keys, settings, memory, chats and projects in Downloads/Jarvis.
+ * Password-protected exports use PBKDF2; automatic no-password backups are bound to this Android installation.
  */
 object Backup {
     private val PREFS = listOf("jarvis", "usermodel", "providers", "runner", "reminders")
@@ -40,7 +39,7 @@ object Backup {
 
     class NeedPassword : Exception("This backup is protected with a password")
 
-    /** Optional password chosen by the user. Without one, the backup opens on any install of Jarvis (so it survives a reinstall). */
+    /** Optional password chosen by the user. No-password automatic backups are tied to this Android installation. */
     var password: String
         get() = cfg.getString("pw", "") ?: ""
         set(v) = cfg.edit().putString("pw", v).apply()
@@ -50,7 +49,7 @@ object Backup {
         return SecretKeySpec(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
     }
 
-    /** Old files (JBK1) were locked to this phone's ANDROID_ID, which changes when the app is signed differently. Still readable when it matches. */
+    /** Stable across reinstall on the same Android user and signing identity; legacy JBK1 backups used this key. */
     private fun legacyKey(): SecretKeySpec {
         val id = Settings.Secure.getString(JarvisApp.app.contentResolver, Settings.Secure.ANDROID_ID) ?: "x"
         return SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(("jarvis-backup-v1:" + id + ":" + JarvisApp.app.packageName).toByteArray()), "AES")
@@ -59,7 +58,8 @@ object Backup {
     private fun encrypt(plain: ByteArray): ByteArray {
         val pw = password
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
-        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, keyFor(pw), GCMParameterSpec(128, iv))
+        val key = if (pw.isBlank()) legacyKey() else keyFor(pw)
+        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
         return "JBK2".toByteArray() + byteArrayOf(if (pw.isBlank()) 0 else 1) + iv + c.doFinal(plain)
     }
 
@@ -76,8 +76,23 @@ object Backup {
         val usesPw = b[4].toInt() == 1
         val pw = if (usesPw) (pwTry ?: password.ifBlank { throw NeedPassword() }) else ""
         val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, keyFor(pw), GCMParameterSpec(128, b.copyOfRange(5, 17)))
-        return try { c.doFinal(b, 17, b.size - 17) } catch (_: Exception) { throw if (usesPw) Exception("Wrong password") else Exception("The backup file is damaged") }
+        val iv = b.copyOfRange(5, 17)
+        val payload = b.copyOfRange(17, b.size)
+        if (usesPw) {
+            c.init(Cipher.DECRYPT_MODE, keyFor(pw), GCMParameterSpec(128, iv))
+            return try { c.doFinal(payload) } catch (_: Exception) { throw Exception("Wrong password") }
+        }
+        // New no-password backups use the device-bound key. Fall back to the old fixed key
+        // solely to keep already-created JBK2 backups readable during this migration.
+        try {
+            c.init(Cipher.DECRYPT_MODE, legacyKey(), GCMParameterSpec(128, iv))
+            return c.doFinal(payload)
+        } catch (_: Exception) {
+            try {
+                c.init(Cipher.DECRYPT_MODE, keyFor(""), GCMParameterSpec(128, iv))
+                return c.doFinal(payload)
+            } catch (_: Exception) { throw Exception("The backup is damaged or belongs to another Android installation") }
+        }
     }
 
     private fun hasData(): Boolean {
@@ -101,7 +116,7 @@ object Backup {
         return "Restored ${s.keys} API keys, ${s.projects} projects, ${s.chats} chats."
     }
 
-    /** Writes a backup to a place the user picked (Drive, any folder): the one copy that is guaranteed to survive an uninstall. */
+    /** Writes the backup to a place the user picked (Drive, any folder). */
     fun saveToUri(uri: Uri): String {
         val bytes = encrypt(pack())
         JarvisApp.app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: return "Could not write the file"
@@ -227,9 +242,9 @@ object Backup {
         val raw = JarvisApp.app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return "Could not read the backup"
         val plain = decrypt(raw, null)
         val s = inspect(plain)
-        if (s.empty) return "The automatic backup is empty (no keys, projects or chats), so nothing was restored."
+        if (s.empty) return "The automatic backup is empty (no API keys, projects or chats), so nothing was restored."
         unpack(plain)
-        return "Restored ${s.keys} keys, ${s.projects} projects, ${s.chats} chats from the backup"
+        return "Restored ${s.keys} API keys, ${s.projects} projects, ${s.chats} chats from the backup"
     }
 
     class Summary(val keys: Int, val projects: Int, val chats: Int) { val empty get() = keys == 0 && projects == 0 && chats == 0 }
@@ -277,11 +292,7 @@ object Backup {
                     android.app.AlertDialog.Builder(act).setTitle("Restore this backup?")
                         .setMessage("$info\n\n${s.keys} API keys, ${s.projects} projects, ${s.chats} chats")
                         .setPositiveButton("Restore") { _, _ ->
-                            Thread {
-                                val r = try { unpack(plain); try { Brain.reset() } catch (_: Exception) { }
-                                    "Restored. Now on this phone: ${Providers.entries().size} keys, ${RunnerStore.list().size} projects." } catch (e: Exception) { "Restore failed: ${e.message}" }
-                                act.runOnUiThread { android.widget.Toast.makeText(act, r, android.widget.Toast.LENGTH_LONG).show(); after() }
-                            }.start()
+                            Thread { try { unpack(plain); act.runOnUiThread { after() } } catch (e: Exception) { act.runOnUiThread { android.widget.Toast.makeText(act, "Restore failed: ${e.message}", android.widget.Toast.LENGTH_LONG).show() } } }.start()
                         }.setNegativeButton("Cancel", null).show()
                 }
             }
@@ -289,30 +300,12 @@ object Backup {
     }
 
     private fun askPassword(act: android.app.Activity, uri: Uri, after: () -> Unit) {
-        val e = android.widget.EditText(act).apply { hint = "Backup password"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        android.app.AlertDialog.Builder(act).setTitle("Backup password").setView(e)
-            .setPositiveButton("Restore") { _, _ -> restoreWithUi(act, uri, e.text.toString(), after) }.setNegativeButton("Cancel", null).show()
+        val input = android.widget.EditText(act).apply { hint = "Backup password"; inputType = 129 }
+        android.app.AlertDialog.Builder(act).setTitle("Backup password").setView(input)
+            .setPositiveButton("Unlock") { _, _ -> restoreWithUi(act, uri, input.text.toString(), after) }
+            .setNegativeButton("Cancel", null).show()
     }
 
-    /** At app start: if the app's data is empty (after Clear data / Clear storage) and a backup exists, bring everything back. */
-    fun restoreIfNeeded() {
-        val app = JarvisApp.app
-        if (!enabled || app.getSharedPreferences("jarvis", 0).all.isNotEmpty()) return
-        try { restoreNow() } catch (_: Exception) { }
-    }
-
-    fun delete(): String {
-        enabled = false
-        val u = findUri() ?: return "Backup file not found"
-        return try { JarvisApp.app.contentResolver.delete(u, null, null); "Backup deleted" } catch (e: Exception) { "Could not delete the backup: ${e.message}" }
-    }
-
-    fun status(): String {
-        if (!enabled) return "Auto backup is off"
-        val u = findUri() ?: return "No backup yet (the first one is created when the app is minimized or closed)"
-        val cr = JarvisApp.app.contentResolver
-        val c = cr.query(u, arrayOf(MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_MODIFIED), null, null, null)
-        c?.use { if (it.moveToFirst()) return "Backup stored: ${it.getLong(0) / 1024} KB" + java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.US).format(java.util.Date(it.getLong(1) * 1000)) }
-        return "Backup is stored"
-    }
+    fun hasBackup(): Boolean = findUri() != null
+    fun lastSaved(): Long = last
 }
