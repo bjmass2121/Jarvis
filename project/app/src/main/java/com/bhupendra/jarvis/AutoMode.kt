@@ -16,7 +16,6 @@ object AutoMode {
     enum class Kind { NONE, SCROLL, REEL }
     class TimeSpec(val ms: Long, val repeat: Boolean)
 
-    private const val REEL_MAX_WAIT_MS = 180_000L
     private const val REEL_SWIPE_RETRY_MS = 1_000L
     private const val REEL_MAX_SWIPE_FAILURES = 5
 
@@ -297,11 +296,9 @@ object AutoMode {
                 }
             }
             now = SystemClock.elapsedRealtime()
-            // Do not advance on an ordinary duration timer: long videos must be
-            // allowed to finish. The hard limit is only a last-resort safety guard
-            // for apps that expose neither an end marker nor a repeating visual loop.
+            // Never swipe a playing video merely because an internal watchdog expired.
+            // A timer fallback is honored only when the user explicitly configured one.
             if (!done && reelFallbackMs?.let { now - lastSwipe >= it } == true) done = true
-            if (!done && now - lastSwipe >= REEL_MAX_WAIT_MS) done = true
             if (done) nextSwipePending = true
             if (nextSwipePending && now >= retryAt) {
                 val moved = try { acc.swipe(fingerDir()) } catch (e: Exception) {
