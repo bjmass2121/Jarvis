@@ -271,7 +271,7 @@ object AutoMode {
         }
 
         while (gen == my) {
-            if (!wait(350, my)) return
+            if (!wait(250, my)) return
             val acc = JarvisAccessibility.instance ?: run { end(my, "Accessibility band ho gayi, auto mode ruk gaya."); return }
             var now = SystemClock.elapsedRealtime()
             if (!screenOn()) { resetTracking(now); continue }
@@ -279,7 +279,7 @@ object AutoMode {
             if (manualReset) { manualReset = false; resetTracking(now); continue }
             val since = now - lastSwipe
             var done = since > 1200 && acc.adOnScreen()
-            if (!done && since > 5000) {
+            if (!done && since > 2500) {
                 val labels = try { acc.appLabels(acc.foregroundPkg()) } catch (_: Exception) { emptyList() }
                 done = labels.any { label ->
                     val s = label.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
@@ -295,17 +295,21 @@ object AutoMode {
                     lastProgress = p
                 }
                 if (p > maxSeen) maxSeen = p
-                if (progressMoves >= 2 && since > 2500 &&
-                    (p >= 0.97f || (maxSeen >= 0.8f && p < maxSeen - 0.4f))) done = true
+                // A seek close to the end should count even when the user skipped most of
+                // the video and only one progress update was observed.
+                if (since > 1800 && (
+                    (p >= 0.92f && (progressMoves >= 1 || p >= 0.98f)) ||
+                    (progressMoves >= 2 && maxSeen >= 0.8f && p < maxSeen - 0.4f)
+                )) done = true
             }
-            if (!done && since >= 800 && now - lastHashAt >= 1000) {
+            if (!done && since >= 600 && now - lastHashAt >= 650) {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
                     frameHistory.add(lastHashAt to h)
                     // Compare a varied three-frame sequence, not one coincidentally similar frame.
                     if (ReelLoopDetector.hasRepeatedSequence(frameHistory)) done = true
-                    while (frameHistory.size > 180) frameHistory.removeAt(0)
+                    while (frameHistory.size > 240) frameHistory.removeAt(0)
                 }
             }
             now = SystemClock.elapsedRealtime()

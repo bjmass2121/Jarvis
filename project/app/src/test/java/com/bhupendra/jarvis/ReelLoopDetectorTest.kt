@@ -47,10 +47,18 @@ class ReelLoopDetectorTest {
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
+    @Test fun detectsShorterLoopWithThreeSecondGap() {
+        val samples = listOf(
+            0L to sequence[0], 500L to sequence[1], 1_000L to sequence[2], 1_500L to sequence[3],
+            3_000L to sequence[0], 3_500L to sequence[1], 4_000L to sequence[2], 4_500L to sequence[3]
+        )
+        assertTrue(ReelLoopDetector.hasRepeatedSequence(samples))
+    }
+
     @Test fun rejectsSequencesBeforeMinimumGap() {
         val samples = listOf(
             0L to sequence[0], 500L to sequence[1], 1_000L to sequence[2], 1_500L to sequence[3],
-            3_999L to sequence[0], 4_499L to sequence[1], 4_999L to sequence[2], 5_499L to sequence[3]
+            2_499L to sequence[0], 2_999L to sequence[1], 3_499L to sequence[2], 3_999L to sequence[3]
         )
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
     }
