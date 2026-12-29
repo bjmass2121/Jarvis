@@ -49,6 +49,19 @@ object Updater {
 
     private fun apkFile(ctx: Context) = File(ctx.cacheDir, "update-$newCode.apk")
 
+    private fun fileSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun metered(ctx: Context): Boolean =
         try { ctx.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true } catch (_: Exception) { true }
 
@@ -72,7 +85,9 @@ object Updater {
                     latest = j.optString("notes").ifBlank { "Naya version" }
                     if (!available) Bus.say("Jarvis", "An update is available. The Update button in Settings is highlighted.")
                     available = true
-                    ready = apkFile(ctx).exists()
+                    val cached = apkFile(ctx)
+                    ready = cached.isFile && fileSha256(cached).equals(sha, true)
+                    if (!ready) cached.delete()
                     if (!ready && (installAfter || !metered(ctx))) startDownload(ctx)
                 } else {
                     available = false; ready = false; latest = ""
@@ -97,13 +112,14 @@ object Updater {
             } catch (_: Exception) {}
             return
         }
-        if (apkUrl.isBlank()) { installAfter = true; check(ctx); notifyUi("progress"); return }
         val f = apkFile(ctx)
-        if (f.exists()) {
+        if (apkUrl.isBlank() || sha.isBlank()) { installAfter = true; check(ctx); notifyUi("progress"); return }
+        if (f.isFile && fileSha256(f).equals(sha, true)) {
             ready = true
             thread(name = "installer") { installFile(ctx, f) }
             return
         }
+        f.delete()
         installAfter = true
         startDownload(ctx)
         notifyUi("progress")
