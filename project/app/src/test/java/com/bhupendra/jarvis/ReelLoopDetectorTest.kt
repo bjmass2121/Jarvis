@@ -64,4 +64,21 @@ class ReelLoopDetectorTest {
             listOf(0L to 0L, 1L to 1L, 2L to 2L, 3L to 3L, 5_000L to 0L, 6_000L to 1L, 7_000L to 2L)
         ))
     }
+    @Test fun rejectsMatchingFramesWhenTheirOrderIsReversed() {
+        val samples = listOf(
+            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2], 3_000L to sequence[3],
+            5_000L to sequence[3], 6_000L to sequence[2], 7_000L to sequence[1], 8_000L to sequence[0]
+        )
+        assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
+    }
+
+    @Test fun handlesLongHistoryWithoutChangingTheResult() {
+        val prefix = (0 until 160).map { index -> index * 1_000L to (index.toLong() * 0x1234_5678L) }
+        val repeated = listOf(
+            165_000L to sequence[0], 166_000L to sequence[1],
+            167_000L to sequence[2], 168_000L to sequence[3]
+        )
+        assertTrue(ReelLoopDetector.hasRepeatedSequence(prefix + repeated))
+    }
+
 }
