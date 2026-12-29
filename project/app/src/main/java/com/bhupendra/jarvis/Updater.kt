@@ -62,6 +62,10 @@ object Updater {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    private fun matchesSha256(file: File, expected: String): Boolean =
+        try { file.isFile && expected.matches(Regex("^[0-9a-fA-F]{64}$")) && fileSha256(file).equals(expected, true) }
+        catch (_: Exception) { false }
+
     private fun metered(ctx: Context): Boolean =
         try { ctx.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true } catch (_: Exception) { true }
 
@@ -86,7 +90,7 @@ object Updater {
                     if (!available) Bus.say("Jarvis", "An update is available. The Update button in Settings is highlighted.")
                     available = true
                     val cached = apkFile(ctx)
-                    ready = cached.isFile && fileSha256(cached).equals(sha, true)
+                    ready = matchesSha256(cached, sha)
                     if (!ready) cached.delete()
                     if (!ready && (installAfter || !metered(ctx))) startDownload(ctx)
                 } else {
@@ -116,7 +120,7 @@ object Updater {
         if (apkUrl.isBlank() || sha.isBlank()) { installAfter = true; check(ctx); notifyUi("progress"); return }
         if (f.isFile) {
             thread(name = "installer-verify") {
-                if (f.isFile && fileSha256(f).equals(sha, true)) {
+                if (matchesSha256(f, sha)) {
                     ready = true
                     installFile(ctx, f)
                 } else {
