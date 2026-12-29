@@ -24,6 +24,15 @@ class ReelLoopDetectorTest {
         assertTrue(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
+    @Test fun detectsLoopWhenSamplingPhaseShiftsByHalfASecond() {
+        // The same visual sequence returns one sample out of phase after looping.
+        val samples = listOf(
+            0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2], 3_000L to sequence[3],
+            4_500L to sequence[1], 5_500L to sequence[2], 6_500L to sequence[3], 7_500L to sequence[0]
+        )
+        assertTrue(ReelLoopDetector.hasRepeatedSequence(samples))
+    }
+
     @Test fun rejectsStaticOrNearStaticFrames() {
         val samples = (0..7).map { it * 1_000L to 7L }
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
