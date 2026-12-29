@@ -286,7 +286,7 @@ object AutoMode {
                 if (progressMoves >= 2 && since > 2500 &&
                     (p >= 0.97f || (maxSeen >= 0.8f && p < maxSeen - 0.4f))) done = true
             }
-                        if (!done && since >= 800 && now - lastHashAt >= 1000) {
+            if (!done && since >= 800 && now - lastHashAt >= 1000) {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
