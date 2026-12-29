@@ -92,6 +92,13 @@ class JarvisAccessibility : AccessibilityService() {
     // ---------- reels / shorts helpers (auto reel mode and ad reels) ----------
     private val reelAdLabel = Regex("^(sponsored|ad|advertisement|promoted|\u0935\u093f\u091c\u094d\u091e\u093e\u092a\u0928|\u092a\u094d\u0930\u093e\u092f\u094b\u091c\u093f\u0924)(\\s*[\u00b7\u2022|].*)?$")
     private val reelIdHint = Regex("(?i)reel|clips|shorts?_|short_video")
+    private val reelEndLabels = setOf(
+        "replay", "replay video", "watch again", "watch this again", "play again",
+        "video ended", "video has ended", "this video has ended", "video finished",
+        "फिर से देखें", "दोबारा देखें", "वीडियो समाप्त", "वीडियो खत्म"
+    )
+    private val reelExplicitEndLabels = setOf("video ended", "video has ended", "this video has ended", "video finished", "वीडियो समाप्त", "वीडियो खत्म")
+    private val reelEndLabelNorm = Regex("[^\\p{L}\\p{M}\\p{N}]+")
     private val reelPkgs = setOf("com.instagram.android", "com.instagram.lite", "com.facebook.katana", "com.facebook.lite", "com.google.android.youtube", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "in.mohalla.sharechat", "com.snapchat.android")
     private var lastReelSkip = 0L
 
@@ -153,6 +160,23 @@ class JarvisAccessibility : AccessibilityService() {
             if (b.width() > bestW) { bestW = b.width(); best = ((ri.current - ri.min) / span).coerceIn(0f, 1f) }
         }
         return best
+    }
+
+    /** A few reel players expose an explicit replay/end action even when they have no accessible progress bar. */
+    fun videoEnded(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val pkg = root.packageName?.toString() ?: return false
+        if (pkg !in reelPkgs) return false
+        var ended = false
+        walk(root) { n ->
+            if (ended || !n.isVisibleToUser) return@walk
+            val labels = exactLabels(n).map { reelEndLabelNorm.replace(it, " ").trim() }
+            val cue = labels.any { it in reelEndLabels }
+            if (!cue) return@walk
+            val explicitEnd = labels.any { it in reelExplicitEndLabels }
+            if (explicitEnd || n.isClickable || n.parent?.isClickable == true) ended = true
+        }
+        return ended
     }
 
     /** Ad reel in Instagram / Facebook / YouTube Shorts and similar: swipe to the next one (no skip button exists). */

@@ -17,6 +17,9 @@ object AutoMode {
     class TimeSpec(val ms: Long, val repeat: Boolean)
 
     private const val REEL_PROGRESS_STALE_MS = 10_000L
+    private const val REEL_STATIC_END_MS = 5_500L
+    private const val REEL_MIN_FRAME_CHANGES = 3
+    private const val REEL_FRAME_CHANGE_BITS = 4
     private const val REEL_MAX_WAIT_MS = 180_000L
     private const val REEL_SWIPE_RETRY_MS = 1_000L
     private const val REEL_MAX_SWIPE_FAILURES = 5
@@ -241,6 +244,9 @@ object AutoMode {
         var progressMoves = 0
         var lastProgressChangeAt = 0L
         var anchor: Long? = null
+        var previousHash: Long? = null
+        var lastFrameChangeAt = 0L
+        var visualChanges = 0
         var maxD = 0
         var lastHashAt = 0L
         var swipeFailures = 0
@@ -254,6 +260,9 @@ object AutoMode {
             progressMoves = 0
             lastProgressChangeAt = 0L
             anchor = null
+            previousHash = null
+            lastFrameChangeAt = 0L
+            visualChanges = 0
             maxD = 0
             lastHashAt = 0L
             swipeFailures = 0
@@ -284,8 +293,10 @@ object AutoMode {
             }
             val progressActive = progressMoves >= 2 && now - lastProgressChangeAt <= REEL_PROGRESS_STALE_MS
             if (!done && since >= 800 && now - lastHashAt >= 1000) {
-                val h = acc.frameHash()
-                lastHashAt = SystemClock.elapsedRealtime()
+                if (acc.videoEnded()) done = true
+                val h = if (done) null else acc.frameHash()
+                val sampledAt = SystemClock.elapsedRealtime()
+                lastHashAt = sampledAt
                 if (h != null) {
                     val a = anchor
                     if (a == null) anchor = h
@@ -293,6 +304,19 @@ object AutoMode {
                         val dist = java.lang.Long.bitCount(h xor a)
                         if (dist > maxD) maxD = dist
                         if (maxD >= 16 && since >= 8000 && dist <= 5) done = true
+                    }
+                    val previous = previousHash
+                    if (previous == null) {
+                        previousHash = h
+                        lastFrameChangeAt = sampledAt
+                    } else {
+                        if (java.lang.Long.bitCount(h xor previous) >= REEL_FRAME_CHANGE_BITS) {
+                            visualChanges++
+                            lastFrameChangeAt = sampledAt
+                        }
+                        previousHash = h
+                        if (!progressActive && p == null && visualChanges >= REEL_MIN_FRAME_CHANGES &&
+                            sampledAt - lastSwipe >= 8000L && sampledAt - lastFrameChangeAt >= REEL_STATIC_END_MS) done = true
                     }
                 }
             }
