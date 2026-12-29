@@ -43,6 +43,7 @@
 
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <application
+        android:allowBackup="false"
         android:name=".JarvisApp"
         android:label="Jarvis"
         android:icon="@mipmap/ic_launcher"
@@ -111,7 +112,7 @@
         <receiver android:name=".UpdateReceiver" android:exported="false" />
         <receiver android:name=".ReminderReceiver" android:exported="false" />
 
-        <receiver android:name=".BootReceiver" android:exported="true">
+        <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
