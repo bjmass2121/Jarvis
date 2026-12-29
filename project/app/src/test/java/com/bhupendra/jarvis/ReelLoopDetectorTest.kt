@@ -40,7 +40,9 @@ class ReelLoopDetectorTest {
     @Test fun rejectsDifferentSequences() {
         val samples = listOf(
             0L to sequence[0], 1_000L to sequence[1], 2_000L to sequence[2], 3_000L to sequence[3],
-            5_000L to 0xaaaaL, 6_000L to 0x5555L, 7_000L to 0x3333L, 8_000L to 0xccccL
+            // Keep unrelated fingerprints far beyond the detector's Hamming-distance tolerance.
+            5_000L to 0xaaaaaaaaaaaaaaaaL, 6_000L to 0x5555555555555555L,
+            7_000L to 0x3333333333333333L, 8_000L to 0xccccccccccccccccL
         )
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
     }
