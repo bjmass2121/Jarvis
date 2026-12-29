@@ -39,6 +39,14 @@ class ReelLoopDetectorTest {
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
+    @Test fun rejectsMostlyStaticSequenceWithOneTransientFrame() {
+        val samples = listOf(
+            0L to 7L, 1_000L to 7L, 2_000L to 7L, 3_000L to 7L,
+            5_000L to 7L, 6_000L to -1L, 7_000L to 7L, 8_000L to 7L
+        )
+        assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
+    }
+
     @Test fun rejectsSequencesBeforeMinimumGap() {
         val samples = listOf(
             0L to sequence[0], 500L to sequence[1], 1_000L to sequence[2], 1_500L to sequence[3],
