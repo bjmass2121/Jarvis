@@ -1,4 +1,14 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+
+val signingPassword = providers.environmentVariable("KS_PASS").orNull
+    ?.takeIf { it.isNotBlank() }
+    ?: error("KS_PASS is required to configure the release signing key.")
+
+val signingStore = file("../jarvis.keystore")
+check(signingStore.isFile) {
+    "Release keystore not found at ${signingStore.absolutePath}. Restore the original Jarvis signing key before building a release."
+}
+
 android {
     namespace = "com.bhupendra.jarvis"
     compileSdk = 34
@@ -12,8 +22,10 @@ android {
     }
     signingConfigs {
         create("rel") {
-            storeFile = file("../jarvis.keystore"); storePassword = System.getenv("KS_PASS") ?: "jarvis123"
-            keyAlias = "jarvis"; keyPassword = System.getenv("KS_PASS") ?: "jarvis123"
+            storeFile = signingStore
+            storePassword = signingPassword
+            keyAlias = "jarvis"
+            keyPassword = signingPassword
         }
     }
     buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("rel") } }
