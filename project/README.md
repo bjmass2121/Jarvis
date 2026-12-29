@@ -95,4 +95,4 @@ Release signing ke liye original `jarvis.keystore` aur GitHub Actions secret `JA
 ## 11. Validation notes
 - Auto Reel end detection ko supported apps aur phone models par real-device testing ki zarurat hai; UI signals na milne par detection har app/version mein guaranteed nahi hai.
 - Release signing configuration ab hard-coded fallback password use nahi karti. Release build tabhi configure hoga jab signing secret aur original keystore dono available hon.
-- Automated Kotlin unit/instrumentation coverage abhi incomplete hai; manual device validation is not a substitute for a repeatable test suite.
+- CI ab release metadata validation ke JUnit tests chalata hai. Broader Kotlin unit/instrumentation coverage abhi incomplete hai; manual device validation is not a substitute for a repeatable test suite.
