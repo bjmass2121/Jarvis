@@ -240,8 +240,9 @@ object AutoMode {
         var lastProgress: Float? = null
         var progressMoves = 0
         var lastProgressChangeAt = 0L
-        var anchor: Long? = null
-        var maxD = 0
+        // Keep a short visual history. Comparing a single frame with the first frame
+        // misses most reels because their opening and ending frames are rarely alike.
+        val frameHistory = ArrayList<Pair<Long, Long>>()
         var lastHashAt = 0L
         var swipeFailures = 0
         var retryAt = 0L
@@ -253,8 +254,7 @@ object AutoMode {
             lastProgress = null
             progressMoves = 0
             lastProgressChangeAt = 0L
-            anchor = null
-            maxD = 0
+            frameHistory.clear()
             lastHashAt = 0L
             swipeFailures = 0
             retryAt = 0L
@@ -270,6 +270,14 @@ object AutoMode {
             if (manualReset) { manualReset = false; resetTracking(now); continue }
             val since = now - lastSwipe
             var done = since > 1200 && acc.adOnScreen()
+            if (!done && since > 5000) {
+                val labels = try { acc.appLabels(acc.foregroundPkg()) } catch (_: Exception) { emptyList() }
+                done = labels.any { label ->
+                    val s = label.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+                    s == "replay" || s == "watch again" || s == "replay video" ||
+                        s == "video ended" || s == "video has ended"
+                }
+            }
             val p = if (done) null else acc.videoProgress()
             if (p != null) {
                 val previous = lastProgress
@@ -287,13 +295,29 @@ object AutoMode {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
-                    val a = anchor
-                    if (a == null) anchor = h
-                    else {
-                        val dist = java.lang.Long.bitCount(h xor a)
-                        if (dist > maxD) maxD = dist
-                        if (maxD >= 16 && since >= 8000 && dist <= 5) done = true
+                    frameHistory.add(lastHashAt to h)
+                    // Detect a repeated three-frame visual sequence, not a single
+                    // coincidentally similar frame. This works for looping videos
+                    // even when no accessible progress bar is present.
+                    if (frameHistory.size >= 6) {
+                        val n = frameHistory.size
+                        val curStart = n - 3
+                        for (oldStart in 0 until curStart - 2) {
+                            val oldTime = frameHistory[oldStart].first
+                            val gap = frameHistory[curStart].first - oldTime
+                            if (gap < 8_000L) continue
+                            val oldFrames = (0..2).map { frameHistory[oldStart + it].second }
+                            val newFrames = (0..2).map { frameHistory[curStart + it].second }
+                            val oldDiversity = java.lang.Long.bitCount(oldFrames[0] xor oldFrames[2])
+                            val newDiversity = java.lang.Long.bitCount(newFrames[0] xor newFrames[2])
+                            if (oldDiversity < 8 || newDiversity < 8) continue
+                            val matches = (0..2).all {
+                                java.lang.Long.bitCount(oldFrames[it] xor newFrames[it]) <= 6
+                            }
+                            if (matches) { done = true; break }
+                        }
                     }
+                    while (frameHistory.size > 180) frameHistory.removeAt(0)
                 }
             }
             now = SystemClock.elapsedRealtime()
