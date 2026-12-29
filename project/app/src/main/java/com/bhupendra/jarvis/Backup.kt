@@ -292,7 +292,11 @@ object Backup {
                     android.app.AlertDialog.Builder(act).setTitle("Restore this backup?")
                         .setMessage("$info\n\n${s.keys} API keys, ${s.projects} projects, ${s.chats} chats")
                         .setPositiveButton("Restore") { _, _ ->
-                            Thread { try { unpack(plain); act.runOnUiThread { after() } } catch (e: Exception) { act.runOnUiThread { android.widget.Toast.makeText(act, "Restore failed: ${e.message}", android.widget.Toast.LENGTH_LONG).show() } } }.start()
+                            Thread {
+                                val r = try { unpack(plain); try { Brain.reset() } catch (_: Exception) { }
+                                    "Restored. Now on this phone: ${Providers.entries().size} keys, ${RunnerStore.list().size} projects." } catch (e: Exception) { "Restore failed: ${e.message}" }
+                                act.runOnUiThread { android.widget.Toast.makeText(act, r, android.widget.Toast.LENGTH_LONG).show(); after() }
+                            }.start()
                         }.setNegativeButton("Cancel", null).show()
                 }
             }
@@ -300,12 +304,30 @@ object Backup {
     }
 
     private fun askPassword(act: android.app.Activity, uri: Uri, after: () -> Unit) {
-        val input = android.widget.EditText(act).apply { hint = "Backup password"; inputType = 129 }
-        android.app.AlertDialog.Builder(act).setTitle("Backup password").setView(input)
-            .setPositiveButton("Unlock") { _, _ -> restoreWithUi(act, uri, input.text.toString(), after) }
-            .setNegativeButton("Cancel", null).show()
+        val e = android.widget.EditText(act).apply { hint = "Backup password"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        android.app.AlertDialog.Builder(act).setTitle("Backup password").setView(e)
+            .setPositiveButton("Restore") { _, _ -> restoreWithUi(act, uri, e.text.toString(), after) }.setNegativeButton("Cancel", null).show()
     }
 
-    fun hasBackup(): Boolean = findUri() != null
-    fun lastSaved(): Long = last
+    /** At app start: if the app's data is empty (after Clear data / Clear storage) and a backup exists, bring everything back. */
+    fun restoreIfNeeded() {
+        val app = JarvisApp.app
+        if (!enabled || app.getSharedPreferences("jarvis", 0).all.isNotEmpty()) return
+        try { restoreNow() } catch (_: Exception) { }
+    }
+
+    fun delete(): String {
+        enabled = false
+        val u = findUri() ?: return "Backup file not found"
+        return try { JarvisApp.app.contentResolver.delete(u, null, null); "Backup deleted" } catch (e: Exception) { "Could not delete the backup: ${e.message}" }
+    }
+
+    fun status(): String {
+        if (!enabled) return "Auto backup is off"
+        val u = findUri() ?: return "No backup yet (the first one is created when the app is minimized or closed)"
+        val cr = JarvisApp.app.contentResolver
+        val c = cr.query(u, arrayOf(MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_MODIFIED), null, null, null)
+        c?.use { if (it.moveToFirst()) return "Backup stored: ${it.getLong(0) / 1024} KB" + java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.US).format(java.util.Date(it.getLong(1) * 1000)) }
+        return "Backup is stored"
+    }
 }
