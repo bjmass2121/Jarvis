@@ -1,4 +1,4 @@
-# JARVIS - Poori Guide (is file mein sab kuch hai)
+# JARVIS - Poori Guide (is file mein sab kuch)
 
 ## 1. Jarvis kya hai
 Android phone ke andar chalne wala voice assistant. "Jarvis" bolne par sunta hai, Gemini AI se samajhta hai (jab zarurat ho), aur phone ko khud chalata hai. Package: `com.bhupendra.jarvis`.
@@ -68,20 +68,26 @@ Android phone ke andar chalne wala voice assistant. "Jarvis" bolne par sunta hai
 | MainActivity.kt / SetupActivity.kt / Ui.kt | Screens aur theme |
 | Updater.kt | Auto-update |
 | JarvisApp.kt | Settings, memory, model list |
-| .github/workflows/release.yml | GitHub par APK banana |
+| .github/workflows/build.yml | Canonical GitHub Actions build and release workflow |
 
 ## 6. Zaruri permissions
 Microphone, Accessibility ("Jarvis Control"), Contacts, Call, SMS, Do Not Disturb, Write settings, Display over apps, Battery optimization off, Install unknown apps (update ke liye).
 
 ## 7. Update kaise hota hai
-GitHub repo mein ZIP upload -> Actions build -> Releases mein `jarvis.apk` + `version.json`. App har 6 ghante mein `version.json` dekhti hai aur naya APK khud install karti hai (repo public honi chahiye). Signing key (`jarvis.keystore`) hamesha wahi rakhein, warna update install nahi hoga.
+Main branch par successful GitHub Actions build ke baad GitHub Release mein `jarvis.apk` aur `version.json` publish hote hain. App update check ke dauran naya version detect karke APK download aur SHA-256 verify kar sakti hai. Android ki security ke karan installation ke liye user confirmation aur zarurat par "Install unknown apps" permission deni pad sakti hai. Sirf workflow artifact ya feature-branch build in-app updater mein nahi dikhta.
+
+Release signing ke liye original `jarvis.keystore` aur GitHub Actions secret `JARVIS_KS_PASS` / `JARVIS_KEYSTORE_B64` zaruri hain. Inhe kabhi repository mein commit na karein. Keystore kho gaya to existing installed app ke upar compatible update sign karna mumkin nahi ho sakta.
 
 ## 8. Jarvis kho na jaye - backup
 - `jarvis.keystore` ko kisi surakshit jagah (Drive/pen drive) mein rakhein. Isse kho diya to purani app ke upar update nahi ho payega.
-- `Jarvis-all-code.txt` aur `jarvis-repo-upload.zip` sambhal kar rakhein.
-- API key aur yaaddasht (memories) sirf phone ke andar hain; app uninstall karne par mit jati hain.
+- API key aur yaaddasht (memories) ka backup app ke apne backup mechanism ke mutabik rakhein; uninstall se local-only data mit sakta hai.
 
 ## 9. Known sawal
 - Wake word ke liye ek baar Setup mein model download karna hota hai.
 - Hindi bolne ke liye phone mein Hindi TTS voice install honi chahiye.
 - Wi-Fi/Bluetooth ka switch Android khud se chalu nahi karne deta; Jarvis panel kholta hai.
+
+## 10. Validation notes
+- Auto Reel end detection ko supported apps aur phone models par real-device testing ki zarurat hai; UI signals na milne par detection har app/version mein guaranteed nahi hai.
+- Release signing configuration ab hard-coded fallback password use nahi karti. Release build tabhi configure hoga jab signing secret aur original keystore dono available hon.
+- Automated Kotlin unit/instrumentation coverage abhi incomplete hai; manual device validation is not a substitute for a repeatable test suite.
