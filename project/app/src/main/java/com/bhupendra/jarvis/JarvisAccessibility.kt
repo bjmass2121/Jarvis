@@ -694,7 +694,7 @@ class JarvisAccessibility : AccessibilityService() {
             override fun onCancelled(d: GestureDescription?) { latch.countDown() }
         }, null)
         if (!started) return false
-        latch.await((duration + 900L).coerceIn(1200L, 1800L), TimeUnit.MILLISECONDS)
+        latch.await(3, TimeUnit.SECONDS)
         return ok
     }
 
