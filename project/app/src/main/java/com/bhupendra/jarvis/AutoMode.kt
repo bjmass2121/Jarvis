@@ -16,7 +16,6 @@ object AutoMode {
     enum class Kind { NONE, SCROLL, REEL }
     class TimeSpec(val ms: Long, val repeat: Boolean)
 
-    private const val REEL_MAX_WAIT_MS = 180_000L
     private const val REEL_SWIPE_RETRY_MS = 1_000L
     private const val REEL_MAX_SWIPE_FAILURES = 5
 
@@ -150,7 +149,13 @@ object AutoMode {
             once(ts.ms, d, v)
             return fmt(ts.ms) + " baad ek baar " + v + " " + d + "."
         }
-        if (k == Kind.SCROLL) intervalMs = ts?.ms ?: 1000L else reelFallbackMs = ts?.ms
+        if (k == Kind.SCROLL) {
+            intervalMs = ts?.ms ?: 1000L
+            reelFallbackMs = null
+        } else {
+            // A fallback is session-specific; never inherit an old user's timer.
+            reelFallbackMs = ts?.ms
+        }
         return start(k, d, v)
     }
 
@@ -166,7 +171,14 @@ object AutoMode {
 
     }
 
-    fun stop() { gen++; onceGen++; kind = Kind.NONE; pending = Kind.NONE; pendingTs = null }
+    fun stop() {
+        gen++
+        onceGen++
+        kind = Kind.NONE
+        pending = Kind.NONE
+        pendingTs = null
+        reelFallbackMs = null
+    }
 
     private fun end(my: Int, msg: String) {
         if (gen != my) return
@@ -207,7 +219,7 @@ object AutoMode {
 
     private fun isNeutral(p: String) = p.isEmpty() || p == JarvisApp.app.packageName || p == "com.android.systemui" || p.contains("launcher", true) || p.contains("inputmethod", true)
 
-    /** The mode belongs to the app it was started in. true = this app is in front, act now. Leaving the app for more than 3 seconds (home, app closed, another app) switches the mode off. */
+    /** The mode belongs to the app it was started in. Leaving it for more than 8 seconds stops the mode. */
     private fun appGate(acc: JarvisAccessibility, my: Int): Boolean {
         val p = acc.foregroundPkg()
         val now = SystemClock.elapsedRealtime()
@@ -297,11 +309,9 @@ object AutoMode {
                 }
             }
             now = SystemClock.elapsedRealtime()
-            // Do not advance on an ordinary duration timer: long videos must be
-            // allowed to finish. The hard limit is only a last-resort safety guard
-            // for apps that expose neither an end marker nor a repeating visual loop.
+            // Never swipe a playing video merely because an internal watchdog expired.
+            // A timer fallback is honored only when the user explicitly configured one.
             if (!done && reelFallbackMs?.let { now - lastSwipe >= it } == true) done = true
-            if (!done && now - lastSwipe >= REEL_MAX_WAIT_MS) done = true
             if (done) nextSwipePending = true
             if (nextSwipePending && now >= retryAt) {
                 val moved = try { acc.swipe(fingerDir()) } catch (e: Exception) {

@@ -1,28 +1,100 @@
 package com.bhupendra.jarvis
 
 /**
- * Detects a repeated three-frame visual sequence when a video app exposes no accessible progress/end marker.
- * Samples are (elapsedRealtimeMillis, perceptualFrameHash) pairs.
+ * Detects a reel restart by matching an ordered sequence of visual fingerprints.
+ *
+ * Sampling is not synchronized with playback, so the same frames can arrive at
+ * different sample indices. A loop is accepted when at least three varied frames
+ * match in order and share approximately the same time offset.
  */
 internal object ReelLoopDetector {
+    private data class PathNode(
+        val oldIndex: Int,
+        val currentIndex: Int,
+        val previous: PathNode?
+    ) {
+        val size: Int = (previous?.size ?: 0) + 1
+    }
+
     fun hasRepeatedSequence(
         samples: List<Pair<Long, Long>>,
-        minimumGapMs: Long = 8_000L,
-        maximumFrameDistance: Int = 6,
-        minimumSequenceDiversity: Int = 8
+        minimumGapMs: Long = 4_000L,
+        maximumFrameDistance: Int = 10,
+        minimumSequenceDiversity: Int = 8,
+        timeOffsetToleranceMs: Long = 750L
     ): Boolean {
-        if (samples.size < 6) return false
-        val currentStart = samples.size - 3
-        for (oldStart in 0 until currentStart - 2) {
-            val gap = samples[currentStart].first - samples[oldStart].first
-            if (gap < minimumGapMs) continue
-            val oldFrames = (0..2).map { samples[oldStart + it].second }
-            val newFrames = (0..2).map { samples[currentStart + it].second }
-            val oldDiversity = java.lang.Long.bitCount(oldFrames[0] xor oldFrames[2])
-            val newDiversity = java.lang.Long.bitCount(newFrames[0] xor newFrames[2])
-            if (oldDiversity < minimumSequenceDiversity || newDiversity < minimumSequenceDiversity) continue
-            if ((0..2).all { java.lang.Long.bitCount(oldFrames[it] xor newFrames[it]) <= maximumFrameDistance }) return true
+        val windowSize = 4
+        if (samples.size < windowSize * 2 || minimumGapMs < 0L ||
+            maximumFrameDistance < 0 || timeOffsetToleranceMs < 0L
+        ) return false
+
+        val currentStart = samples.size - windowSize
+        val old = samples.subList(0, currentStart)
+        val current = samples.subList(currentStart, samples.size)
+
+        // Deduplicate proposed offsets. This keeps the matching work bounded even
+        // when the history contains many near-identical frames.
+        val candidateOffsets = HashSet<Long>()
+        for (oldSample in old) {
+            for (currentSample in current) {
+                val offset = currentSample.first - oldSample.first
+                if (offset < minimumGapMs) continue
+                if (java.lang.Long.bitCount(oldSample.second xor currentSample.second) <= maximumFrameDistance) {
+                    candidateOffsets.add(offset)
+                }
+            }
+        }
+        if (candidateOffsets.isEmpty()) return false
+
+        for (candidateOffset in candidateOffsets) {
+            // dp[oi] is the longest valid ordered match ending at old[oi]
+            // using only already-processed current samples.
+            var dp = arrayOfNulls<PathNode>(old.size)
+
+            for (ci in current.indices) {
+                val next = dp.copyOf()
+                var bestPrefix: PathNode? = null
+
+                for (oi in old.indices) {
+                    if (oi > 0) {
+                        val previous = dp[oi - 1]
+                        if (previous != null && (bestPrefix == null || previous.size > bestPrefix.size)) {
+                            bestPrefix = previous
+                        }
+                    }
+
+                    val offset = current[ci].first - old[oi].first
+                    if (offset < minimumGapMs ||
+                        kotlin.math.abs(offset - candidateOffset) > timeOffsetToleranceMs ||
+                        java.lang.Long.bitCount(old[oi].second xor current[ci].second) > maximumFrameDistance
+                    ) continue
+
+                    val candidate = PathNode(oi, ci, bestPrefix)
+                    val existing = next[oi]
+                    if (existing == null || candidate.size > existing.size) next[oi] = candidate
+                }
+                dp = next
+            }
+
+            val best = dp.filterNotNull().maxByOrNull { it.size } ?: continue
+            if (best.size < windowSize - 1) continue
+
+            val oldHashes = ArrayList<Long>(best.size)
+            val newHashes = ArrayList<Long>(best.size)
+            var node: PathNode? = best
+            while (node != null) {
+                oldHashes.add(old[node.oldIndex].second)
+                newHashes.add(current[node.currentIndex].second)
+                node = node.previous
+            }
+
+            // The matched sequence must change from its first frame to its last;
+            // one isolated animation or overlay must not make a static screen look like a reel.
+            if (java.lang.Long.bitCount(oldHashes.first() xor oldHashes.last()) >= minimumSequenceDiversity &&
+                java.lang.Long.bitCount(newHashes.first() xor newHashes.last()) >= minimumSequenceDiversity
+            ) return true
         }
         return false
     }
+
 }
