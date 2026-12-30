@@ -23,7 +23,7 @@ internal object ReelLoopDetector {
         minimumSequenceDiversity: Int = 8,
         timeOffsetToleranceMs: Long = 750L
     ): Boolean {
-        val windowSize = 3
+        val windowSize = 4
         if (samples.size < windowSize * 2 || minimumGapMs < 0L ||
             maximumFrameDistance < 0 || timeOffsetToleranceMs < 0L
         ) return false
@@ -77,7 +77,7 @@ internal object ReelLoopDetector {
             }
 
             val best = dp.filterNotNull().maxByOrNull { it.size } ?: continue
-            if (best.size < windowSize) continue
+            if (best.size < windowSize - 1) continue
 
             val oldHashes = ArrayList<Long>(best.size)
             val newHashes = ArrayList<Long>(best.size)
