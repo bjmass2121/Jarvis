@@ -86,23 +86,23 @@ object ScreenControl {
             }
             Command.Back -> if (acc.key("back")) "Back kiya." else "Back action nahi ho paya."
             Command.Forward -> if (acc.clickTextOrOpenMenu("forward") || acc.clickTextOrOpenMenu("next"))
-                "Forward action kiya." else "Is screen par Forward/Next control nahi mila."
+                "Forward action kiya." else null
             is Command.Tap -> if (command.target.isBlank()) null
                 else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' par tap kiya."
-                else "'${command.target}' control current screen ya uske menu mein nahi mila."
+                else null
             is Command.LongPress -> if (command.target.isBlank()) null
                 else if (acc.longPress(command.target)) "'${command.target}' long-press kiya."
-                else "'${command.target}' current screen par nahi mila."
+                else null
             is Command.Open -> if (command.target.isBlank()) null
                 else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' khol diya."
-                else "'${command.target}' current app ke visible controls ya common menu mein nahi mila."
+                else null
             is Command.Search -> {
                 if (command.query.isBlank()) return null
                 if (!acc.clickTextOrOpenMenu("search") && !acc.clickTextOrOpenMenu("search box"))
-                    return "Is app mein search box nahi mila."
-                if (!acc.typeText(command.query)) return "Search box focus nahi hua; maine query enter nahi ki."
+                    return null
+                if (!acc.typeText(command.query)) return null
                 if (acc.pressEnter()) "Is app mein '${command.query}' search kiya."
-                else "Query likh di, lekin Search/Enter action nahi mila."
+                else null
             }
             is Command.Toggle -> {
                 var result = acc.flipSwitch(listOf(command.target), command.enabled)
@@ -114,7 +114,7 @@ object ScreenControl {
                     1 -> "'${command.target}' ${if (command.enabled) "ON" else "OFF"} kar diya; state verify hui."
                     2 -> "'${command.target}' pehle se ${if (command.enabled) "ON" else "OFF"} hai."
                     -1 -> "'${command.target}' ka switch mila, lekin nayi state verify nahi hui."
-                    else -> "'${command.target}' ka switch current screen ya uske khole gaye page par nahi mila."
+                    else -> return null
                 }
             }
         }
