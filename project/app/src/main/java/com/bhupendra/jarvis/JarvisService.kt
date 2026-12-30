@@ -266,6 +266,9 @@ class JarvisService : Service() {
         Duck.off()
         Bus.say(Prefs.userName, text)
         if (Prefs.continueMode) contDeadline = System.currentTimeMillis() + 365L * 24 * 3600_000L
+        // Keep the offline wake detector armed while Brain processes/speaks. A fresh
+        // "Jarvis"/"Javis" enters beginCommand(), bumps abortGen + session, stops TTS,
+        // and invalidates every stale callback from this command.
         if (Prefs.wakeEnabled && WakeWord.installed(this)) wake.start(this)
         if (AutoMode.running() && AutoMode.isStop(text)) { AutoMode.stop(); Speaker.stop(); Bus.say("Jarvis", "Auto mode band kar diya."); Speaker.say("Auto mode band kar diya."); afterTask(); return }
         if (GameAgent.running && GameAgent.isStop(text)) { GameAgent.stop(); Speaker.stop(); Bus.say("Jarvis", "Understood. Stopping."); Speaker.say("Understood. Stopping."); afterTask(); return }

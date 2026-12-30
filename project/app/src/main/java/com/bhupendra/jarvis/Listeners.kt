@@ -17,6 +17,14 @@ import java.net.URL
 import java.util.zip.ZipInputStream
 import kotlin.concurrent.thread
 
+/** Exact wake-word gate shared by the live detector and parser tests. */
+internal object WakeWordGate {
+    fun normalize(value: String): String =
+        value.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ")
+
+    fun isWake(value: String): Boolean = normalize(value) in setOf("jarvis", "javis")
+}
+
 /** Offline "Jarvis" wake word using Vosk (small Indian-English model). */
 /** Joins letters that were spoken one by one ("r e e l" -> "reel"). */
 object Speller {
@@ -77,17 +85,17 @@ class WakeWord(private val onWake: () -> Unit) {
     private var fired = false
     @Volatile private var startedAt = 0L
     private var partialHits = 0
-    private val PHRASES = setOf("jarvis")
-    private fun phrase(s: String) = s.trim().replace(Regex("\\s+"), " ")
+    private var partialCandidate = ""
+    private fun phrase(s: String) = WakeWordGate.normalize(s)
 
     fun start(c: Context) {
         if (active) return
-        active = true; fired = false; partialHits = 0; startedAt = SystemClock.uptimeMillis()
+        active = true; fired = false; partialHits = 0; partialCandidate = ""; startedAt = SystemClock.uptimeMillis()
         thread {
             try {
                 if (model == null) model = Model(dir(c).absolutePath)
                 if (!active) return@thread
-                val r = Recognizer(model, 16000f, "[\"jarvis\", \"travis\", \"harvest\", \"service\", \"marvin\", \"garbage\", \"nervous\", \"[unk]\"]")
+                val r = Recognizer(model, 16000f, "[\"jarvis\", \"javis\", \"[unk]\"]")
                 r.setWords(true); r.setPartialWords(true)
                 rec = r
                 val s = SpeechService(r, 16000f)
@@ -114,12 +122,13 @@ class WakeWord(private val onWake: () -> Unit) {
         if (!Prefs.fastWake || h == null || fired || !active) return
         if (SystemClock.uptimeMillis() - startedAt < 150) return
         val o = try { JSONObject(h) } catch (_: Exception) { return }
-        val p = o.optString("partial").trim()
-        if (phrase(p) !in PHRASES) { partialHits = 0; return }
+        val p = phrase(o.optString("partial"))
+        if (!WakeWordGate.isWake(p)) { partialHits = 0; partialCandidate = ""; return }
         if (Speaker.speaking && Speaker.lastText.contains("jarvis", true)) return
-        partialHits++
-        if (partialHits >= 1) {
-            lastInfo = "$p (fast)"
+        if (p == partialCandidate) partialHits++ else { partialCandidate = p; partialHits = 1 }
+        // Require two consecutive exact wake-word partials to reject one-frame acoustic guesses.
+        if (partialHits >= 2) {
+            lastInfo = "$p (stable fast)"
             fired = true
             stop()
             JarvisApp.main.post(onWake)
@@ -135,7 +144,7 @@ class WakeWord(private val onWake: () -> Unit) {
         if (SystemClock.uptimeMillis() - startedAt < 150) return
         val o = try { JSONObject(h) } catch (_: Exception) { return }
         val text = o.optString("text").trim()
-        if (phrase(text) !in PHRASES) return
+        if (!WakeWordGate.isWake(phrase(text))) return
         if (Speaker.speaking && Speaker.lastText.contains("jarvis", true)) return
         lastInfo = text
         fired = true
