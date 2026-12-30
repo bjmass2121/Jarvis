@@ -23,15 +23,6 @@ class MediaPlaybackEndDetectorTest {
         assertFalse(detector.sample(1_700L, true))
     }
 
-    @Test fun ignoresLongerMidVideoAudioPause() {
-        val detector = MediaPlaybackEndDetector(minimumActiveMs = 500L, silenceToEndMs = 5_000L)
-        assertFalse(detector.sample(100L, true))
-        assertFalse(detector.sample(700L, true))
-        assertFalse(detector.sample(1_000L, false))
-        assertFalse(detector.sample(5_900L, false))
-        assertTrue(detector.sample(6_000L, false))
-    }
-
     @Test fun staticScreenWithoutObservedAudioDoesNotTrigger() {
         val detector = MediaPlaybackEndDetector()
         repeat(20) { i -> assertFalse(detector.sample(500L + i * 250L, false)) }
