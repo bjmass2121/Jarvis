@@ -8,7 +8,7 @@ class ScreenControlTest {
         assertSame(ScreenControl.Command.Read, ScreenControl.parse("read the screen"))
         assertSame(ScreenControl.Command.Read, ScreenControl.parse("screen pe kya hai"))
         assertSame(ScreenControl.Command.Read, ScreenControl.parse("show buttons on screen"))
-        assertSame(ScreenControl.Command.TapIndex(3), ScreenControl.parse("tap item 3"))
+        assertEquals(ScreenControl.Command.TapIndex(3), ScreenControl.parse("tap item 3"))
     }
 
     @Test fun parsesNavigation() {
