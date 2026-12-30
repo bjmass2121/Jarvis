@@ -254,8 +254,7 @@ object AutoMode {
         // misses most reels because their opening and ending frames are rarely alike.
         val frameHistory = ArrayList<Pair<Long, Long>>()
         var lastHashAt = 0L
-        var audioWasActive = false
-        var audioSilentSince = 0L
+        val mediaEndDetector = MediaPlaybackEndDetector()
         var swipeFailures = 0
         var retryAt = 0L
         var nextSwipePending = false
@@ -267,8 +266,7 @@ object AutoMode {
             progressMoves = 0
             frameHistory.clear()
             lastHashAt = 0L
-            audioWasActive = false
-            audioSilentSince = 0L
+            mediaEndDetector.reset()
             swipeFailures = 0
             retryAt = 0L
             nextSwipePending = false
@@ -306,19 +304,9 @@ object AutoMode {
                     (progressMoves >= 2 && maxSeen >= 0.8f && p < maxSeen - 0.4f)
                 )) done = true
             }
-            // Some reels have a static image while their music/voice is playing. In that
-            // case frame fingerprints cannot reveal the end, so watch the media audio
-            // activity edge as an additional signal. Require a sustained stop to avoid
-            // treating brief audio gaps as the end of a reel.
-            if (!done && since >= 900) {
-                if (acc.mediaAudioActive()) {
-                    audioWasActive = true
-                    audioSilentSince = 0L
-                } else if (audioWasActive) {
-                    if (audioSilentSince == 0L) audioSilentSince = now
-                    if (now - audioSilentSince >= 1_500L) done = true
-                }
-            }
+            // Static artwork reels cannot be timed from pixels. Track a sustained media-audio
+            // session and advance only after playback has genuinely gone quiet.
+            if (!done && since >= 900 && mediaEndDetector.sample(now, acc.mediaAudioActive())) done = true
             if (!done && since >= 600 && now - lastHashAt >= 350) {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
