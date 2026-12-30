@@ -8,7 +8,7 @@ package com.bhupendra.jarvis
 internal class VisualPlaybackDetector(
     private val minMotionBits: Int = 4,
     private val minimumMotionMs: Long = 1_200L,
-    private val stillDurationMs: Long = 3_000L,
+    private val stillDurationMs: Long = 5_000L,
     private val minimumStillSamples: Int = 6
 ) {
     private var previousHash: Long? = null
