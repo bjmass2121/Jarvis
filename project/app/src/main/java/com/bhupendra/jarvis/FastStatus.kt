@@ -22,7 +22,7 @@ internal object FastStatus {
             .replace(Regex("[^\\p{L}\\p{N}%]+"), " ")
             .replace(Regex("\\s+"), " ").trim()
         if (t.isEmpty() || t.length > 100) return null
-        val hasStatus = Regex("\\b(what|whats|what's|tell|show|check|kitna|kitni|kitne|batao|bata|status|how|much|free|available|current|abhi|kya)\\b").containsMatchIn(t)
+        val hasStatus = Regex("\\b(what|whats|what's|tell|show|check|kitna|kitni|kitne|batao|bata|status|how|much|free|available|current|abhi|kya|is|are)\\b").containsMatchIn(t)
         val battery = Regex("\\b(battery|charge|charging|charging|बैटरी|चार्ज)\\b").containsMatchIn(t)
         val time = Regex("\\b(time|clock|samay|waqt|baje)\\b").containsMatchIn(t)
         val date = Regex("\\b(date|today|tareekh|tarikh|din|day)\\b").containsMatchIn(t)
@@ -32,7 +32,7 @@ internal object FastStatus {
         val temperature = Regex("\\b(temperature|temp|hot|heat|garam|तापमान)\\b").containsMatchIn(t) &&
             (battery || hasStatus)
         if (temperature) return Kind.TEMPERATURE
-        if (battery && !time && !date && !storage && !memory) return Kind.BATTERY
+        if (battery && (hasStatus || t in setOf("battery", "battery status", "battery level", "charge", "charging")) && !time && !date && !storage && !memory) return Kind.BATTERY
         if (time && !date && !battery) return Kind.TIME
         if (date && !time && !battery) return Kind.DATE
         if (storage && !memory && hasStatus) return Kind.STORAGE
