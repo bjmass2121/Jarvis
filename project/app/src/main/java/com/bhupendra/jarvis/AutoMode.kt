@@ -319,7 +319,7 @@ object AutoMode {
                     if (now - audioSilentSince >= 1_500L) done = true
                 }
             }
-            if (!done && since >= 600 && now - lastHashAt >= 650) {
+            if (!done && since >= 600 && now - lastHashAt >= 350) {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
