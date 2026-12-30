@@ -15,6 +15,7 @@ object ScreenControl {
         data class Toggle(val target: String, val enabled: Boolean) : Command()
         data class Open(val target: String) : Command()
         data class Search(val query: String) : Command()
+        data class TapIndex(val index: Int) : Command()
     }
 
     private fun clean(s: String) = s.lowercase()
@@ -25,13 +26,17 @@ object ScreenControl {
     fun parse(raw: String): Command? {
         val t = clean(raw)
         if (t.isEmpty() || t.length > 180) return null
-        if (Regex("^(?:read|show|describe|what is on|what's on) (?:the )?screen(?: now)?$|^(?:screen pe|screen par) kya hai$|^screen dikhao$|^screen padho$").matches(t))
+        if (Regex("^(?:read|show|describe|what is on|what's on) (?:the )?screen(?: now)?$|^(?:screen pe|screen par) kya hai$undefined|^screen dikhao$|^screen padho$|^(?:show|list) (?:the )?(?:buttons|controls) on screen$|^screen map$|^screen ke buttons dikhao$").matches(t))
             return Command.Read
         if (Regex("^(?:go )?back$|^(?:peeche|wapas|vapas) jao$|^back karo$").matches(t))
             return Command.Back
         if (Regex("^(?:go )?forward$|^aage jao$|^forward karo$").matches(t))
             return Command.Forward
 
+        Regex("^(?:tap|click|press) (?:item|number|button)? ?#?(\\d+)$").matchEntire(t)?.let {
+            val index = it.groupValues[1].toIntOrNull() ?: return null
+            if (index in 1..220) return Command.TapIndex(index)
+        }
         Regex("^(?:long press|long tap) (?:on )?(.+)$").matchEntire(t)?.let {
             return Command.LongPress(stripTarget(it.groupValues[1]))
         }
@@ -82,23 +87,27 @@ object ScreenControl {
             Command.Read -> {
                 val screen = acc.readScreen().trim()
                 if (screen.isBlank()) "Abhi active app ki screen information nahi mil rahi."
-                else "Abhi screen par ye dikh raha hai:\\n" + screen.take(7000)
+                else "Abhi screen par ye dikh raha hai:\n" + screen.take(7000)
             }
             Command.Back -> if (acc.key("back")) "Back kiya." else "Back action nahi ho paya."
             Command.Forward -> if (acc.clickTextOrOpenMenu("forward") || acc.clickTextOrOpenMenu("next"))
                 "Forward action kiya." else null
             is Command.Tap -> if (command.target.isBlank()) null
+                else if (acc.clickText(command.target)) "'${command.target}' par tap kiya."
                 else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' par tap kiya."
                 else null
             is Command.LongPress -> if (command.target.isBlank()) null
                 else if (acc.longPress(command.target)) "'${command.target}' long-press kiya."
                 else null
             is Command.Open -> if (command.target.isBlank()) null
+                else if (acc.clickText(command.target)) "'${command.target}' khol diya."
                 else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' khol diya."
                 else null
+            is Command.TapIndex -> if (acc.clickIndex(command.index)) "Screen ke item ${command.index} par tap kiya." else null
             is Command.Search -> {
                 if (command.query.isBlank()) return null
-                if (!acc.clickTextOrOpenMenu("search") && !acc.clickTextOrOpenMenu("search box"))
+                if (!acc.clickText("search") && !acc.clickText("search box") &&
+                    !acc.clickTextOrOpenMenu("search") && !acc.clickTextOrOpenMenu("search box"))
                     return null
                 if (!acc.typeText(command.query)) return null
                 if (acc.pressEnter()) "Is app mein '${command.query}' search kiya."
