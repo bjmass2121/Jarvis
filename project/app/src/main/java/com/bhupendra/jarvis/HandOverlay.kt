@@ -28,6 +28,21 @@ class HandOverlay(private val svc: AccessibilityService) {
     private var view: HandView? = null
     private val hideTask = Runnable { fade() }
 
+    /** Queues a hand path without delaying the real gesture. The hand snaps to the
+     * gesture start, then follows the same straight path and duration as Android's stroke. */
+    fun follow(sx: Float, sy: Float, ex: Float, ey: Float, duration: Long) {
+        if (!Prefs.showHand) return
+        main.post {
+            try {
+                val v = view ?: create() ?: return@post
+                main.removeCallbacks(hideTask)
+                v.snapTo(sx, sy)
+                v.dragTo(ex, ey, duration)
+                main.postDelayed(hideTask, duration + 900L)
+            } catch (_: Exception) { }
+        }
+    }
+
     /** Moves the hand to (tx,ty). On a worker thread this returns once the hand has arrived (max ~0.45 s). */
     fun approach(tx: Float, ty: Float, wait: Boolean = true) {
         if (!Prefs.showHand) return
@@ -180,13 +195,22 @@ class HandOverlay(private val svc: AccessibilityService) {
             }
         }
 
+        fun snapTo(x: Float, y: Float) {
+            move?.cancel()
+            pendingArrive = null
+            px = x; py = y; scale = 1f; pressDy = 0f; translationY = 0f; alpha = 1f
+            invalidate()
+        }
+
         fun dragTo(ex: Float, ey: Float, dur: Long) {
             move?.cancel()
             val sx = px; val sy = py
             scale = 0.9f
             move = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = dur.coerceAtLeast(80)
-                addUpdateListener { a -> val f = smooth(a.animatedValue as Float); px = sx + (ex - sx) * f; py = sy + (ey - sy) * f; invalidate() }
+                // Android's dispatched gesture follows a linear path; use the same
+                // interpolation so the visual fingertip does not drift ahead/behind.
+                addUpdateListener { a -> val f = a.animatedValue as Float; px = sx + (ex - sx) * f; py = sy + (ey - sy) * f; invalidate() }
                 addListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(a: Animator) { scale = 1f; invalidate() } })
                 start()
             }
