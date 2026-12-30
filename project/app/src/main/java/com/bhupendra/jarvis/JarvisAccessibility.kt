@@ -7,6 +7,7 @@ import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
@@ -135,6 +136,12 @@ class JarvisAccessibility : AccessibilityService() {
             hash
         } catch (_: Exception) { null } finally { try { bmp.recycle() } catch (_: Exception) { } }
     }
+
+    /** True while Android reports an active music/media stream. Used only as a fallback
+     * when a reel has no progress bar and its video area is visually static. */
+    fun mediaAudioActive(): Boolean = try {
+        (getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive
+    } catch (_: Exception) { false }
 
     /** Playback position of the video (0..1) from its progress bar, when the app shows one. */
     fun videoProgress(): Float? {
@@ -675,8 +682,8 @@ class JarvisAccessibility : AccessibilityService() {
             val dx = b[0] - a[0]; val dy = b[1] - a[1]
             hand.label(if (pm.length <= 8f) (if (duration >= 500) "LONG PRESS" else "TAP")
                 else if (Math.abs(dy) >= Math.abs(dx)) (if (dy < 0) "SWIPE UP" else "SWIPE DOWN") else (if (dx < 0) "SWIPE LEFT" else "SWIPE RIGHT"))
-            hand.approach(a[0], a[1])
-            if (pm.length > 8f) hand.drag(b[0], b[1], duration)
+            if (pm.length > 8f) hand.follow(a[0], a[1], b[0], b[1], duration)
+            else hand.approach(a[0], a[1], false)
         } catch (_: Exception) { }
     }
 
