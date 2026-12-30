@@ -806,7 +806,7 @@ class JarvisAccessibility : AccessibilityService() {
     /** Taps one point several times (double tap = 2, triple = 3 ...): the strokes are sent in one gesture with a short fixed gap, so Android reads them as real multi-taps. Returns how many taps were delivered. */
     fun multiTapAt(x: Float, y: Float, times: Int): Int {
         val total = times.coerceIn(1, 100)
-        hand.label("TAP x$total"); hand.approach(x, y, false)
+        hand.label("TAP x$total"); hand.approach(x, y)
         var left = total; var done = 0
         while (left > 0) {
             val batch = minOf(left, 9)
@@ -843,14 +843,14 @@ class JarvisAccessibility : AccessibilityService() {
         return pkg to out
     }
 
-    fun gameTap(x: Float, y: Float): Boolean { hand.label("GAME TAP"); hand.approach(x, y, false); return gestureRaw(Path().apply { moveTo(x, y) }, 40) }
+    fun gameTap(x: Float, y: Float): Boolean { hand.label("GAME TAP"); hand.approach(x, y); return gestureRaw(Path().apply { moveTo(x, y) }, 40) }
 
     fun gameSwipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
-        hand.label("GAME SWIPE"); hand.approach(x1, y1, false); hand.drag(x2, y2, ms)
+        hand.label("GAME SWIPE"); hand.approach(x1, y1); hand.drag(x2, y2, ms)
         return gestureRaw(Path().apply { moveTo(x1, y1); lineTo(x2, y2) }, ms)
     }
 
-    fun gameHold(x: Float, y: Float, ms: Long): Boolean { hand.label("GAME HOLD"); hand.approach(x, y, false); return gestureRaw(Path().apply { moveTo(x, y) }, ms) }
+    fun gameHold(x: Float, y: Float, ms: Long): Boolean { hand.label("GAME HOLD"); hand.approach(x, y); return gestureRaw(Path().apply { moveTo(x, y) }, ms) }
 
     /** Taps the n-th big list entry on screen (video cards, results, posts). A size-based guess, so it can be wrong on unusual layouts. */
     fun tapNth(n: Int): Boolean {
@@ -1019,7 +1019,7 @@ class JarvisAccessibility : AccessibilityService() {
         val s = 140f * resources.displayMetrics.density
         val cx = b.exactCenterX(); val cy = b.exactCenterY()
         val end = when (dir) { "down" -> cx to cy - s; "up" -> cx to cy + s; "right" -> cx - s to cy; else -> cx + s to cy }
-        hand.label("SCROLL " + dir.uppercase()); hand.approach(cx, cy, false); hand.drag(end.first, end.second, 260)
+        hand.label("SCROLL " + dir.uppercase()); hand.approach(cx, cy); hand.drag(end.first, end.second, 260)
     }
 
     fun scroll(dir: String): Boolean {
