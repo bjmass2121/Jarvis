@@ -41,8 +41,9 @@ object ScreenControl {
             return Command.Tap(stripTarget(it.groupValues[1]))
         }
 
-        val toggle = Regex("^(?:turn|switch|set|enable|disable) (.+?) (on|off|enabled|disabled)$").matchEntire(t)
-            ?: Regex("^(on|off|enable|disable) (.+?)$").matchEntire(t)
+        val context = "(?: in this app| in the app| on this screen)?"
+        val toggle = Regex("^(?:turn|switch|set) (.+?) (on|off|enabled|disabled)$" + context + "|^(?:enable|disable) (.+?)$" + context).matchEntire(t)
+            ?: Regex("^(on|off|enable|disable) (.+?)$" + context).matchEntire(t)
         if (toggle != null) {
             val first = toggle.groupValues[1]
             val second = toggle.groupValues[2]
