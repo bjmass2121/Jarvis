@@ -33,9 +33,9 @@ class HandOverlay(private val svc: AccessibilityService) {
     fun follow(sx: Float, sy: Float, ex: Float, ey: Float, duration: Long) {
         if (!Prefs.showHand) return
         val latch = CountDownLatch(1)
-        main.post {
+        val job = Runnable {
             try {
-                val v = view ?: create() ?: return@post
+                val v = view ?: create() ?: return@Runnable
                 main.removeCallbacks(hideTask)
                 v.snapTo(sx, sy)
                 v.dragTo(ex, ey, duration)
@@ -43,9 +43,12 @@ class HandOverlay(private val svc: AccessibilityService) {
             } catch (_: Exception) { }
             finally { latch.countDown() }
         }
-        // Ensure the fingertip is positioned and animation has started before
-        // AccessibilityService dispatches the matching system gesture.
-        try { latch.await(250, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { }
+        if (Looper.myLooper() == Looper.getMainLooper()) job.run() else {
+            main.post(job)
+            // Ensure the fingertip is positioned and animation has started before
+            // AccessibilityService dispatches the matching system gesture.
+            try { latch.await(250, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { }
+        }
     }
 
     /** Moves the hand to (tx,ty). On a worker thread this returns once the hand has arrived (max ~0.45 s). */
