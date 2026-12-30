@@ -59,11 +59,22 @@ class HandOverlay(private val svc: AccessibilityService) {
     }
 
     /** The hand drags to (ex,ey) over dur ms, in step with a swipe gesture. Call after approach(). */
+    /** Start the overlay animation before the matching system gesture is dispatched. */
     fun drag(ex: Float, ey: Float, dur: Long) {
         if (!Prefs.showHand) return
+        val latch = CountDownLatch(1)
         main.post {
-            try { val v = view ?: return@post; main.removeCallbacks(hideTask); v.dragTo(ex, ey, dur); main.postDelayed(hideTask, dur + 900) } catch (_: Exception) { }
+            try {
+                val v = view
+                if (v != null) {
+                    main.removeCallbacks(hideTask)
+                    v.dragTo(ex, ey, dur)
+                    main.postDelayed(hideTask, dur + 900)
+                }
+            } catch (_: Exception) { }
+            finally { latch.countDown() }
         }
+        try { latch.await(250, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { }
     }
 
     /** Shows a short caption next to the hand (TAP, SCROLL DOWN, SWIPE LEFT, TYPING, BACK ...). */
