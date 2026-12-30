@@ -110,14 +110,14 @@ object AutoMode {
         val auto = AUTO.containsMatchIn(low)
         val scrW = SCROLLW.containsMatchIn(low)
         val reelW = REELW.containsMatchIn(low)
-        val reel = reelW && scrW
+        val reel = reelW && (scrW || (auto && mode))
         val scr = scrW && (auto || mode) && !reel
         val on = ON.containsMatchIn(low)
         val off = OFF.containsMatchIn(low)
         val ts = parseTime(raw)
         val d0 = parseDir(words)
 
-        if (running() && off && (auto || mode || scrW || reelW || words.size <= 3)) {
+        if ((running() || pending != Kind.NONE) && off && (auto || mode || scrW || reelW || words.size <= 3)) {
             stop()
             return "Auto mode off."
         }
