@@ -4,6 +4,7 @@ import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What Jarvis has learned about each app, kept on the phone: which controls exist (also ones that were hidden behind menus or scrolling) and which step lists worked for a task. Only control labels are stored, never message text. */
 object AppKnowledge {
@@ -11,6 +12,7 @@ object AppKnowledge {
     private val cache = HashMap<String, JSONObject>()
     @Volatile private var lastLearn = 0L
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val learnQueued = AtomicBoolean(false)
     private val dir: File get() = File(JarvisApp.app.filesDir, "appknow").also { it.mkdirs() }
     private fun file(pkg: String) = File(dir, pkg.filter { it.isLetterOrDigit() || it == '.' || it == '_' } + ".json")
 
@@ -28,19 +30,22 @@ object AppKnowledge {
     private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
 
     fun scheduleLearn(acc: JarvisAccessibility) {
-        if (!enabled) return
-        // Accessibility window/node APIs belong on the service's main thread. Take a
-        // small immutable snapshot there, then do disk/JSON work off the UI thread.
+        if (!enabled || !learnQueued.compareAndSet(false, true)) return
+        // Accessibility window/node APIs belong on the service's main thread. Coalesce
+        // bursts of content-change events so they cannot flood the main-thread queue.
         main.post {
-            if (!enabled) return@post
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastLearn < 5000) return@post
-            lastLearn = now
-            val snapshot = try { acc.controlsSnapshot() } catch (_: Exception) { return@post }
-            val (pkg, items) = snapshot
-            if (skip(pkg) || items.isEmpty()) return@post
-            Thread { try { learn(pkg, items) } catch (_: Exception) { } }
-                .apply { isDaemon = true; name = "app-knowledge-save"; start() }
+            try {
+                if (!enabled) return@post
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastLearn < 5000) return@post
+                lastLearn = now
+                val (pkg, items) = try { acc.controlsSnapshot() } catch (_: Exception) { return@post }
+                if (skip(pkg) || items.isEmpty()) return@post
+                Thread { try { learn(pkg, items) } catch (_: Exception) { } }
+                    .apply { isDaemon = true; name = "app-knowledge-save"; start() }
+            } finally {
+                learnQueued.set(false)
+            }
         }
     }
 
