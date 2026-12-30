@@ -49,7 +49,8 @@ class ReelProgressEndDetectorTest {
         detector.sample(1_000L, 0.4f)
         detector.sample(1_500L, 0.99f)
         detector.sample(2_000L, 0.995f)
-        assertTrue(detector.sample(2_500L, 0.995f))
+        assertFalse(detector.sample(2_500L, 0.995f))
+        assertTrue(detector.sample(3_000L, 0.995f))
         detector.reset()
         assertFalse(detector.sample(3_000L, 1.0f))
     }
