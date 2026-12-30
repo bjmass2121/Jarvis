@@ -494,6 +494,7 @@ object Instant {
             return if (on) "Fast wake is on: I start listening as soon as you say Jarvis, with confidence checks." else "Fast wake band: ab pakka confidence ke baad hi sunega."
         }
         AutoMode.tryHandle(t, raw)?.let { info = true; lastSpeak = true; return it }
+        ScreenControl.handle(raw, JarvisAccessibility.instance)?.let { info = true; lastSpeak = true; return it }
         if (Regex("\\bauto ?skip\\b|\\b(ad|ads|vigyapan|advert\\w*)\\b.*\\bskip\\b|\\bskip\\b.*\\b(ad|ads)\\b").containsMatchIn(t) && (on || off) && !(on && off)) {
             info = true
             Prefs.autoSkipAds = on
