@@ -33,5 +33,6 @@ class ScreenControlTest {
         assertEquals(ScreenControl.Command.Open("privacy settings"), ScreenControl.parse("open privacy settings in this app"))
         assertNull(ScreenControl.parse("open Instagram"))
         assertNull(ScreenControl.parse("search for cats"))
+        assertEquals(ScreenControl.Command.Search("cats"), ScreenControl.parse("search this app for cats"))
     }
 }
