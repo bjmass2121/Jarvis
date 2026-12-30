@@ -291,8 +291,9 @@ object AutoMode {
 
     private fun reelLoop(my: Int) {
         var lastSwipe = SystemClock.elapsedRealtime()
-        val progressEndDetector = ReelProgressEndDetector()
-        var adLabelSince = 0L
+        var nearEndSince = 0L
+        var lastProgress: Float? = null
+        var progressMoves = 0
         // Keep a short visual history. Comparing a single frame with the first frame
         // misses most reels because their opening and ending frames are rarely alike.
         val frameHistory = ArrayList<Pair<Long, Long>>()
@@ -305,8 +306,9 @@ object AutoMode {
 
         fun resetTracking(now: Long) {
             lastSwipe = now
-            progressEndDetector.reset()
-            adLabelSince = 0L
+            nearEndSince = 0L
+            lastProgress = null
+            progressMoves = 0
             frameHistory.clear()
             visualPlayback.reset()
             lastHashAt = 0L
@@ -324,25 +326,29 @@ object AutoMode {
             if (!appGate(acc, my)) { resetTracking(now); continue }
             if (manualReset) { manualReset = false; resetTracking(now); continue }
             val since = now - lastSwipe
-            val p = acc.videoProgress()
-            // A progress widget must prove that this reel actually advanced before
-            // it can trigger a swipe. This prevents unrelated/stale full seek bars and
-            // short initial UI glitches from advancing the feed.
-            var done = p != null && progressEndDetector.sample(now, p)
-            if (p == null && !done && since >= 2_500L && acc.adOnScreen()) {
-                // Ads without an exposed progress bar can still be skipped, but not
-                // on the first transient label sample.
-                if (adLabelSince == 0L) adLabelSince = now
-                done = now - adLabelSince >= 1_000L
-            } else if (p != null || !acc.adOnScreen()) {
-                adLabelSince = 0L
-            }
+            var done = since > 1200 && acc.adOnScreen()
             if (!done && since > 2500) {
                 val labels = try { acc.appLabels(acc.foregroundPkg()) } catch (_: Exception) { emptyList() }
                 done = labels.any { label ->
                     val s = label.lowercase().replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
                     s == "replay" || s == "watch again" || s == "replay video" ||
                         s == "video ended" || s == "video has ended"
+                }
+            }
+            val p = if (done) null else acc.videoProgress()
+            if (p != null) {
+                val previous = lastProgress
+                if (previous == null || kotlin.math.abs(p - previous) >= 0.01f) {
+                    if (previous != null) progressMoves++
+                    lastProgress = p
+                }
+                // Require the selected playback bar to remain effectively complete;
+                // do not require a fixed number of progress updates before tracking it.
+                if (p >= 0.995f) {
+                    if (nearEndSince == 0L) nearEndSince = now
+                    if (since > 1800L && now - nearEndSince >= 1_200L) done = true
+                } else {
+                    nearEndSince = 0L
                 }
             }
             // Static artwork reels cannot be timed from pixels. Track a sustained media-audio
