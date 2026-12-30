@@ -6,7 +6,7 @@ import org.junit.Test
 
 class VisualPlaybackDetectorTest {
     @Test fun detectsSustainedEndFrameAfterMotion() {
-        val detector = VisualPlaybackDetector(stillDurationMs = 1_300L)
+        val detector = VisualPlaybackDetector(stillDurationMs = 1_300L, minimumStillSamples = 2)
         assertFalse(detector.sample(0L, 0L))
         assertFalse(detector.sample(500L, -1L))
         assertFalse(detector.sample(1_000L, 0L))
@@ -21,7 +21,7 @@ class VisualPlaybackDetectorTest {
     }
 
     @Test fun continuousMotionDoesNotTriggerEnd() {
-        val detector = VisualPlaybackDetector(stillDurationMs = 1_000L)
+        val detector = VisualPlaybackDetector(stillDurationMs = 1_000L, minimumStillSamples = 2)
         repeat(20) { i -> assertFalse(detector.sample(i * 500L, if (i % 2 == 0) 0L else -1L)) }
     }
 
