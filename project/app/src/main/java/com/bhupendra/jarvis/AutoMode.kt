@@ -106,20 +106,31 @@ object AutoMode {
         if (words.isEmpty()) return null
         val mode = MODE.containsMatchIn(low)
         val auto = AUTO.containsMatchIn(low)
-        val reel = (REELW.containsMatchIn(low) && (auto || mode)) ||
-            Regex("""\bauto\s+real\s+(?:scroll|swipe)\b""").containsMatchIn(low)
         val scrW = SCROLLW.containsMatchIn(low)
+        // Reel commands are often spoken without the words "auto" or "mode".
+        // Treat "reel scroll karo" as a request to start reel mode, not as chat.
+        val reel = REELW.containsMatchIn(low) && scrW
         val scr = scrW && (auto || mode) && !reel
         val on = ON.containsMatchIn(low); val off = OFF.containsMatchIn(low)
         val ts = parseTime(raw)
         val d0 = parseDir(words)
         if ((reel || scr) && off && !on) { val was = running() || pending != Kind.NONE; stop(); return if (was) "Mode off." else "Mode pehle se off hai." }
-        if ((reel || scr) && !off && !on) return "Mode on ya off boliye."
-        if ((reel || scr) && !off) {
-            val k = if (reel) Kind.REEL else Kind.SCROLL
-            val dd = d0 ?: if (dir == "up" || dir == "down" || dir == "left" || dir == "right") dir else "down"
-            return begin(k, dd, parseVerb(words, k), ts)
+        // While a mode is running, direction-only voice commands are one-shot actions.
+        if (running() && d0 != null && words.size <= 10 && (scrW || reel || words.size <= 2)) {
+            val v = parseVerb(words, kind)
+            if (ts != null && ts.repeat && kind == Kind.SCROLL) { dir = d0; verb = v; intervalMs = ts.ms; return "Theek hai, ab har " + fmt(ts.ms) + " mein " + v + " " + d0 + "." }
+            if (ts != null && !ts.repeat) { once(ts.ms, d0, v); return "Theek hai, " + fmt(ts.ms) + " baad ek baar " + v + " " + d0 + " karunga." }
+            return if (manual(d0, v)) "Ho gaya." else "Ye nahi ho paya."
         }
+        if (reel && !off && (on || d0 != null || Regex("\\b(karo|kar do|chalao|start|shuru)\\b").containsMatchIn(low))) {
+            val dd = d0 ?: "down"
+            return begin(Kind.REEL, dd, "swipe", ts)
+        }
+        if (scr && !off && on) {
+            val dd = d0 ?: "down"
+            return begin(Kind.SCROLL, dd, parseVerb(words, Kind.SCROLL), ts)
+        }
+        if ((reel || scr) && !off && !on) return "Mode on ya off boliye.";
         if (pending != Kind.NONE && SystemClock.elapsedRealtime() - pendingAt < 120_000L) {
             if (CANCEL.containsMatchIn(low)) { pending = Kind.NONE; return "Theek hai, auto mode shuru nahi kiya." }
             if (d0 != null && words.size <= 10) { val k = pending; val pts = ts ?: pendingTs; pending = Kind.NONE; pendingTs = null; return begin(k, d0, parseVerb(words, k), pts) }
