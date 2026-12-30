@@ -32,6 +32,7 @@ class HandOverlay(private val svc: AccessibilityService) {
      * gesture start, then follows the same straight path and duration as Android's stroke. */
     fun follow(sx: Float, sy: Float, ex: Float, ey: Float, duration: Long) {
         if (!Prefs.showHand) return
+        val latch = CountDownLatch(1)
         main.post {
             try {
                 val v = view ?: create() ?: return@post
@@ -40,7 +41,11 @@ class HandOverlay(private val svc: AccessibilityService) {
                 v.dragTo(ex, ey, duration)
                 main.postDelayed(hideTask, duration + 900L)
             } catch (_: Exception) { }
+            finally { latch.countDown() }
         }
+        // Ensure the fingertip is positioned and animation has started before
+        // AccessibilityService dispatches the matching system gesture.
+        try { latch.await(250, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { }
     }
 
     /** Moves the hand to (tx,ty). On a worker thread this returns once the hand has arrived (max ~0.45 s). */
