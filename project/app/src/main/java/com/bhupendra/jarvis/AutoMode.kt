@@ -348,7 +348,7 @@ object AutoMode {
                     lastProgress = p
                 } else {
                     val delta = p - previous
-                    if (delta >= 0.012f) progressHasAdvanced = true
+                    if (delta >= 0.003f) progressHasAdvanced = true
                     if (delta <= -0.15f) {
                         progressHasAdvanced = false
                         nearEndSince = 0L
