@@ -80,6 +80,13 @@ object ScreenControl {
         .replace(Regex(" (?:button|option|switch|toggle)$"), "")
         .trim()
 
+    /** Fast visible lookup first; only use menu/scroll exploration after the direct attempt misses. */
+    private fun clickTarget(acc: JarvisAccessibility, target: String): Boolean {
+        if (acc.clickText(target)) return true
+        if (acc.clickTextOrOpenMenu(target)) return true
+        return acc.clickTextSmart(target)
+    }
+
     fun handle(raw: String, acc: JarvisAccessibility?): String? {
         val command = parse(raw) ?: return null
         if (acc == null) return "Is screen-control command ke liye Setup mein Jarvis Control (Accessibility) on kijiye."
@@ -93,15 +100,13 @@ object ScreenControl {
             Command.Forward -> if (acc.clickTextOrOpenMenu("forward") || acc.clickTextOrOpenMenu("next"))
                 "Forward action kiya." else null
             is Command.Tap -> if (command.target.isBlank()) null
-                else if (acc.clickText(command.target)) "'${command.target}' par tap kiya."
-                else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' par tap kiya."
+                else if (clickTarget(acc, command.target)) "'${command.target}' par tap kiya."
                 else null
             is Command.LongPress -> if (command.target.isBlank()) null
                 else if (acc.longPress(command.target)) "'${command.target}' long-press kiya."
                 else null
             is Command.Open -> if (command.target.isBlank()) null
-                else if (acc.clickText(command.target)) "'${command.target}' khol diya."
-                else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' khol diya."
+                else if (clickTarget(acc, command.target)) "'${command.target}' khol diya."
                 else null
             is Command.TapIndex -> if (acc.clickIndex(command.index)) "Screen ke item ${command.index} par tap kiya." else null
             is Command.Search -> {
