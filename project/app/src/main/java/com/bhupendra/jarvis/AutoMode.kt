@@ -293,7 +293,6 @@ object AutoMode {
         var lastSwipe = SystemClock.elapsedRealtime()
         var nearEndSince = 0L
         var lastProgress: Float? = null
-        var progressMoves = 0
         // Keep a short visual history. Comparing a single frame with the first frame
         // misses most reels because their opening and ending frames are rarely alike.
         val frameHistory = ArrayList<Pair<Long, Long>>()
@@ -308,7 +307,6 @@ object AutoMode {
             lastSwipe = now
             nearEndSince = 0L
             lastProgress = null
-            progressMoves = 0
             frameHistory.clear()
             visualPlayback.reset()
             lastHashAt = 0L
@@ -339,7 +337,6 @@ object AutoMode {
             if (p != null) {
                 val previous = lastProgress
                 if (previous == null || kotlin.math.abs(p - previous) >= 0.01f) {
-                    if (previous != null) progressMoves++
                     lastProgress = p
                 }
                 // Require the selected playback bar to remain effectively complete;
