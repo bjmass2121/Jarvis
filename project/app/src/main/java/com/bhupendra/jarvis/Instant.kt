@@ -203,6 +203,7 @@ object Instant {
     }
 
     fun handle(rawIn: String): String? {
+        FastStatus.handle(rawIn)?.let { info = true; lastSpeak = true; return it }
         val raw = canonical(Assist3.applyAliases(rawIn)).replace(Regex("(?i)\\b(closing|closed|closes)\\b"), "close").replace(Regex("(?i)\\b(opening|opened)\\b"), "open").replace(Regex("(?i)\\b(tapping|tapped|taps)\\b"), "tap").replace(Regex("(?i)\\b(clicking|clicked|clicks)\\b"), "click").replace(Regex("(?i)\\b(pressing|pressed)\\b"), "press").replace(Regex("(?i)\\b(turning|turned)\\b"), "turn").replace(Regex("(?i)\\b(switching|switched)\\b"), "switch")
         Regex("""(?i)^\s*(?:jarvis[ ,]+)?(?:jarvis|reply) (?:reply )?volume\s+(\d{1,3})(?:\s*(?:%|percent|pratishat))?(?:\s+(?:kar do|karo|set karo))?[.!?]?\s*$""").matchEntire(raw)?.let {
             info = true; lastSpeak = true
