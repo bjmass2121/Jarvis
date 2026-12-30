@@ -14,6 +14,7 @@ object ScreenControl {
         data class LongPress(val target: String) : Command()
         data class Toggle(val target: String, val enabled: Boolean) : Command()
         data class Open(val target: String) : Command()
+        data class Search(val query: String) : Command()
     }
 
     private fun clean(s: String) = s.lowercase()
@@ -60,6 +61,9 @@ object ScreenControl {
             target !in setOf("wifi", "wi fi", "bluetooth", "mobile data", "hotspot", "torch", "flashlight", "location", "airplane mode"))
             return Command.Toggle(target, state == "on" || state == "enabled" || state == "enable")
 
+        Regex("^(?:search this app for|search here for|search current app for) (.+)$").matchEntire(t)?.let {
+            return Command.Search(it.groupValues[1].trim())
+        }
         Regex("^(?:open|show|go to|find) (.+?) (?:in this app|in the app|on this screen)$").matchEntire(t)?.let {
             return Command.Open(stripTarget(it.groupValues[1]))
         }
@@ -92,6 +96,14 @@ object ScreenControl {
             is Command.Open -> if (command.target.isBlank()) null
                 else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' khol diya."
                 else "'${command.target}' current app ke visible controls ya common menu mein nahi mila."
+            is Command.Search -> {
+                if (command.query.isBlank()) return null
+                if (!acc.clickTextOrOpenMenu("search") && !acc.clickTextOrOpenMenu("search box"))
+                    return "Is app mein search box nahi mila."
+                if (!acc.typeText(command.query)) return "Search box focus nahi hua; maine query enter nahi ki."
+                if (acc.pressEnter()) "Is app mein '${command.query}' search kiya."
+                else "Query likh di, lekin Search/Enter action nahi mila."
+            }
             is Command.Toggle -> {
                 var result = acc.flipSwitch(listOf(command.target), command.enabled)
                 if (result == 0 && acc.clickTextOrOpenMenu(command.target)) {
