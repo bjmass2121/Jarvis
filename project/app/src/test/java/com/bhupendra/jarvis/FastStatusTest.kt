@@ -13,6 +13,8 @@ class FastStatusTest {
         assertEquals(FastStatus.Kind.STORAGE, FastStatus.classify("How much storage is free?"))
         assertEquals(FastStatus.Kind.MEMORY, FastStatus.classify("How much RAM is available?"))
         assertEquals(FastStatus.Kind.TEMPERATURE, FastStatus.classify("Battery temperature kya hai?"))
+        assertEquals(FastStatus.Kind.NETWORK, FastStatus.classify("Is internet connected?"))
+        assertEquals(FastStatus.Kind.NETWORK, FastStatus.classify("WiFi status batao"))
     }
 
     @Test fun doesNotCaptureNormalConversationOrCommands() {
