@@ -291,7 +291,7 @@ object AutoMode {
 
     private fun reelLoop(my: Int) {
         var lastSwipe = SystemClock.elapsedRealtime()
-        var maxSeen = 0f
+        var nearEndSince = 0L
         var lastProgress: Float? = null
         var progressMoves = 0
         // Keep a short visual history. Comparing a single frame with the first frame
@@ -306,7 +306,7 @@ object AutoMode {
 
         fun resetTracking(now: Long) {
             lastSwipe = now
-            maxSeen = 0f
+            nearEndSince = 0L
             lastProgress = null
             progressMoves = 0
             frameHistory.clear()
@@ -342,13 +342,15 @@ object AutoMode {
                     if (previous != null) progressMoves++
                     lastProgress = p
                 }
-                if (p > maxSeen) maxSeen = p
-                // A seek close to the end should count even when the user skipped most of
-                // the video and only one progress update was observed.
-                if (since > 1800 && (
-                    (p >= 0.995f || (p >= 0.99f && progressMoves >= 2)) ||
-                    (progressMoves >= 2 && maxSeen >= 0.8f && p < maxSeen - 0.4f)
-                )) done = true
+                // Accessibility can expose a stale, buffered, or unrelated progress
+                // widget. Never advance on one near-end sample or a sudden value jump.
+                // Require the same selected playback bar to remain effectively complete.
+                if (p >= 0.995f) {
+                    if (nearEndSince == 0L) nearEndSince = now
+                    if (since > 1800L && now - nearEndSince >= 1_200L) done = true
+                } else {
+                    nearEndSince = 0L
+                }
             }
             // Static artwork reels cannot be timed from pixels. Track a sustained media-audio
             // session and advance only after playback has genuinely gone quiet.
