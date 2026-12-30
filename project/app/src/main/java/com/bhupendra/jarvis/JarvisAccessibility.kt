@@ -7,6 +7,7 @@ import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
@@ -135,6 +136,12 @@ class JarvisAccessibility : AccessibilityService() {
             hash
         } catch (_: Exception) { null } finally { try { bmp.recycle() } catch (_: Exception) { } }
     }
+
+    /** True while Android reports an active music/media stream. Used only as a fallback
+     * when a reel has no progress bar and its video area is visually static. */
+    fun mediaAudioActive(): Boolean = try {
+        (getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive
+    } catch (_: Exception) { false }
 
     /** Playback position of the video (0..1) from its progress bar, when the app shows one. */
     fun videoProgress(): Float? {
@@ -675,8 +682,8 @@ class JarvisAccessibility : AccessibilityService() {
             val dx = b[0] - a[0]; val dy = b[1] - a[1]
             hand.label(if (pm.length <= 8f) (if (duration >= 500) "LONG PRESS" else "TAP")
                 else if (Math.abs(dy) >= Math.abs(dx)) (if (dy < 0) "SWIPE UP" else "SWIPE DOWN") else (if (dx < 0) "SWIPE LEFT" else "SWIPE RIGHT"))
-            hand.approach(a[0], a[1])
-            if (pm.length > 8f) hand.drag(b[0], b[1], duration)
+            if (pm.length > 8f) hand.follow(a[0], a[1], b[0], b[1], duration)
+            else hand.approach(a[0], a[1], false)
         } catch (_: Exception) { }
     }
 
@@ -799,7 +806,7 @@ class JarvisAccessibility : AccessibilityService() {
     /** Taps one point several times (double tap = 2, triple = 3 ...): the strokes are sent in one gesture with a short fixed gap, so Android reads them as real multi-taps. Returns how many taps were delivered. */
     fun multiTapAt(x: Float, y: Float, times: Int): Int {
         val total = times.coerceIn(1, 100)
-        hand.label("TAP x$total"); hand.approach(x, y, false)
+        hand.label("TAP x$total"); hand.approach(x, y)
         var left = total; var done = 0
         while (left > 0) {
             val batch = minOf(left, 9)
@@ -836,14 +843,14 @@ class JarvisAccessibility : AccessibilityService() {
         return pkg to out
     }
 
-    fun gameTap(x: Float, y: Float): Boolean { hand.label("GAME TAP"); hand.approach(x, y, false); return gestureRaw(Path().apply { moveTo(x, y) }, 40) }
+    fun gameTap(x: Float, y: Float): Boolean { hand.label("GAME TAP"); hand.approach(x, y); return gestureRaw(Path().apply { moveTo(x, y) }, 40) }
 
     fun gameSwipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
-        hand.label("GAME SWIPE"); hand.approach(x1, y1, false); hand.drag(x2, y2, ms)
+        hand.label("GAME SWIPE"); hand.approach(x1, y1); hand.drag(x2, y2, ms)
         return gestureRaw(Path().apply { moveTo(x1, y1); lineTo(x2, y2) }, ms)
     }
 
-    fun gameHold(x: Float, y: Float, ms: Long): Boolean { hand.label("GAME HOLD"); hand.approach(x, y, false); return gestureRaw(Path().apply { moveTo(x, y) }, ms) }
+    fun gameHold(x: Float, y: Float, ms: Long): Boolean { hand.label("GAME HOLD"); hand.approach(x, y); return gestureRaw(Path().apply { moveTo(x, y) }, ms) }
 
     /** Taps the n-th big list entry on screen (video cards, results, posts). A size-based guess, so it can be wrong on unusual layouts. */
     fun tapNth(n: Int): Boolean {
@@ -1012,7 +1019,7 @@ class JarvisAccessibility : AccessibilityService() {
         val s = 140f * resources.displayMetrics.density
         val cx = b.exactCenterX(); val cy = b.exactCenterY()
         val end = when (dir) { "down" -> cx to cy - s; "up" -> cx to cy + s; "right" -> cx - s to cy; else -> cx + s to cy }
-        hand.label("SCROLL " + dir.uppercase()); hand.approach(cx, cy, false); hand.drag(end.first, end.second, 260)
+        hand.label("SCROLL " + dir.uppercase()); hand.approach(cx, cy); hand.drag(end.first, end.second, 260)
     }
 
     fun scroll(dir: String): Boolean {

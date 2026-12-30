@@ -101,44 +101,88 @@ object AutoMode {
         if (words.any { it == "swipe" || it == "swiping" || it == "slide" }) "swipe" else if (words.any { it == "scroll" || it == "scrolling" }) "scroll" else if (k == Kind.REEL) "swipe" else "scroll"
 
     fun tryHandle(t: String, raw: String = t): String? {
-        val low = t.lowercase().trim().replace(Regex("(?i)^(?:how to|kaise|kese)\\s+"), "")
-        val words = low.split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+        val low = ascii(t.lowercase()).trim()
+            .replace(Regex("[\\p{Punct}।]+"), " ")
+            .replace(Regex("\\s+"), " ")
+        val words = low.split(" ").filter { it.isNotEmpty() }
         if (words.isEmpty()) return null
         val mode = MODE.containsMatchIn(low)
         val auto = AUTO.containsMatchIn(low)
-        val reel = (REELW.containsMatchIn(low) && (auto || mode)) ||
-            Regex("""\bauto\s+real\s+(?:scroll|swipe)\b""").containsMatchIn(low)
         val scrW = SCROLLW.containsMatchIn(low)
+        val reelW = REELW.containsMatchIn(low)
+        val reel = reelW && (scrW || (auto && mode))
         val scr = scrW && (auto || mode) && !reel
-        val on = ON.containsMatchIn(low); val off = OFF.containsMatchIn(low)
+        val on = ON.containsMatchIn(low)
+        val off = OFF.containsMatchIn(low)
         val ts = parseTime(raw)
         val d0 = parseDir(words)
-        if ((reel || scr) && off && !on) { val was = running() || pending != Kind.NONE; stop(); return if (was) "Mode off." else "Mode pehle se off hai." }
-        if ((reel || scr) && !off && !on) return "Mode on ya off boliye."
-        if ((reel || scr) && !off) {
-            val k = if (reel) Kind.REEL else Kind.SCROLL
-            val dd = d0 ?: if (dir == "up" || dir == "down" || dir == "left" || dir == "right") dir else "down"
-            return begin(k, dd, parseVerb(words, k), ts)
+
+        if ((running() || pending != Kind.NONE) && off && (auto || mode || scrW || reelW || words.size <= 3)) {
+            stop()
+            return "Auto mode off."
         }
         if (pending != Kind.NONE && SystemClock.elapsedRealtime() - pendingAt < 120_000L) {
-            if (CANCEL.containsMatchIn(low)) { pending = Kind.NONE; return "Theek hai, auto mode shuru nahi kiya." }
-            if (d0 != null && words.size <= 10) { val k = pending; val pts = ts ?: pendingTs; pending = Kind.NONE; pendingTs = null; return begin(k, d0, parseVerb(words, k), pts) }
+            if (CANCEL.containsMatchIn(low)) {
+                pending = Kind.NONE; pendingTs = null
+                return "Theek hai, auto mode shuru nahi kiya."
+            }
+            if (d0 != null && words.size <= 12) {
+                val k = pending
+                val pts = ts ?: pendingTs
+                pending = Kind.NONE; pendingTs = null
+                return begin(k, d0, if (k == Kind.REEL) "swipe" else parseVerb(words, k), pts)
+            }
+        } else if (pending != Kind.NONE) {
+            pending = Kind.NONE; pendingTs = null
+        }
+
+        if ((scr || reel) && on && !off && d0 == null) {
+            pending = if (reel) Kind.REEL else Kind.SCROLL
+            pendingTs = ts
+            pendingAt = SystemClock.elapsedRealtime()
+            return if (reel) "Reel, Shorts ya Video mode kis direction mein chalaun? Up, down, left ya right boliye."
+                else "Auto scroll/swipe kis direction mein karun? Up, down, left ya right boliye."
+        }
+        if ((scr || reel) && off && !on) {
+            val was = running() || pending != Kind.NONE
+            stop()
+            return if (was) "Mode off." else "Mode pehle se off hai."
+        }
+        if (reel && !off && (on || d0 != null || Regex("\\b(karo|kar do|chalao|start|shuru)\\b").containsMatchIn(low))) {
+            return begin(Kind.REEL, d0 ?: "down", "swipe", ts)
+        }
+        if (scr && !off && on) {
+            if (d0 == null) {
+                pending = Kind.SCROLL; pendingTs = ts; pendingAt = SystemClock.elapsedRealtime()
+                return "Auto scroll/swipe kis direction mein karun? Up, down, left ya right boliye."
+            }
+            return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
         }
         if (running()) {
             if (ts != null && ts.repeat && d0 == null) {
-                if (kind == Kind.SCROLL) { intervalMs = ts.ms; return "Theek hai, ab har " + fmt(ts.ms) + " mein " + verb + " " + dir + "." }
-                reelFallbackMs = ts.ms; return "Theek hai. Video khatam hone ka pata na chale to ${fmt(ts.ms)} baad agla karunga."
+                if (kind == Kind.SCROLL) {
+                    intervalMs = ts.ms
+                    return "Theek hai, ab har " + fmt(ts.ms) + " mein " + verb + " " + dir + "."
+                }
+                reelFallbackMs = ts.ms
+                return "Theek hai. Video khatam hone ka pata na chale to ${fmt(ts.ms)} baad agla karunga."
             }
-            if (d0 != null && words.size <= 8 && (scrW || words.size <= 2)) {
+            if (d0 != null && words.size <= 12) {
                 val v = parseVerb(words, kind)
-                if (ts != null && ts.repeat && kind == Kind.SCROLL) { dir = d0; verb = v; intervalMs = ts.ms; return "Theek hai, ab har " + fmt(ts.ms) + " mein " + v + " " + d0 + "." }
-                if (ts != null && !ts.repeat) { once(ts.ms, d0, v); return "Theek hai, " + fmt(ts.ms) + " baad ek baar " + v + " " + d0 + " karunga." }
+                if (ts != null && ts.repeat && kind == Kind.SCROLL) {
+                    dir = d0; verb = v; intervalMs = ts.ms
+                    return "Theek hai, ab har " + fmt(ts.ms) + " mein " + v + " " + d0 + "."
+                }
+                if (ts != null && !ts.repeat) {
+                    once(ts.ms, d0, v)
+                    return "Theek hai, " + fmt(ts.ms) + " baad ek baar " + v + " " + d0 + " karunga."
+                }
                 return if (manual(d0, v)) "Ho gaya." else "Ye nahi ho paya."
             }
         }
-        if (!running() && pending == Kind.NONE && scrW && d0 != null && ts != null && words.size <= 10) {
-            if (ts.repeat) return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
-            if (AFTERW.containsMatchIn(low)) return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
+        if (!running() && pending == Kind.NONE && scrW && d0 != null && ts != null && words.size <= 12) {
+            if (ts.repeat || AFTERW.containsMatchIn(low))
+                return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
         }
         return null
     }
@@ -253,7 +297,9 @@ object AutoMode {
         // Keep a short visual history. Comparing a single frame with the first frame
         // misses most reels because their opening and ending frames are rarely alike.
         val frameHistory = ArrayList<Pair<Long, Long>>()
+        val visualPlayback = VisualPlaybackDetector()
         var lastHashAt = 0L
+        val mediaEndDetector = MediaPlaybackEndDetector()
         var swipeFailures = 0
         var retryAt = 0L
         var nextSwipePending = false
@@ -264,7 +310,9 @@ object AutoMode {
             lastProgress = null
             progressMoves = 0
             frameHistory.clear()
+            visualPlayback.reset()
             lastHashAt = 0L
+            mediaEndDetector.reset()
             swipeFailures = 0
             retryAt = 0L
             nextSwipePending = false
@@ -302,11 +350,16 @@ object AutoMode {
                     (progressMoves >= 2 && maxSeen >= 0.8f && p < maxSeen - 0.4f)
                 )) done = true
             }
-            if (!done && since >= 600 && now - lastHashAt >= 650) {
+            // Static artwork reels cannot be timed from pixels. Track a sustained media-audio
+            // session and advance only after playback has genuinely gone quiet.
+            if (!done && since >= 900 && mediaEndDetector.sample(now, acc.mediaAudioActive())) done = true
+            if (!done && since >= 600 && now - lastHashAt >= 350) {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
                     frameHistory.add(lastHashAt to h)
+                    // A moving video that reaches a sustained end frame can finish without a progress bar.
+                    if (visualPlayback.sample(lastHashAt, h)) done = true
                     // Compare a varied three-frame sequence, not one coincidentally similar frame.
                     if (ReelLoopDetector.hasRepeatedSequence(frameHistory)) done = true
                     while (frameHistory.size > 240) frameHistory.removeAt(0)
