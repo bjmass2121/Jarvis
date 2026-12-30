@@ -355,10 +355,8 @@ object AutoMode {
                     frameHistory.add(lastHashAt to h)
                     // A moving video that reaches a sustained end frame can finish without a progress bar.
                     if (visualPlayback.sample(lastHashAt, h)) done = true
-                    // Repeated visual motifs are common inside an actively playing reel.
-                    // A loop-like sequence is not proof that playback ended; only an
-                    // explicit replay label, completed progress, sustained end-frame,
-                    // or confirmed media silence may finish this reel.
+                    // Compare a varied three-frame sequence, not one coincidentally similar frame.
+                    if (ReelLoopDetector.hasRepeatedSequence(frameHistory)) done = true
                     while (frameHistory.size > 240) frameHistory.removeAt(0)
                 }
             }
