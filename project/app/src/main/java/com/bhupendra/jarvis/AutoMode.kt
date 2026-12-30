@@ -101,55 +101,88 @@ object AutoMode {
         if (words.any { it == "swipe" || it == "swiping" || it == "slide" }) "swipe" else if (words.any { it == "scroll" || it == "scrolling" }) "scroll" else if (k == Kind.REEL) "swipe" else "scroll"
 
     fun tryHandle(t: String, raw: String = t): String? {
-        val low = t.lowercase().trim().replace(Regex("(?i)^(?:how to|kaise|kese)\\s+"), "")
-        val words = low.split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+        val low = ascii(t.lowercase()).trim()
+            .replace(Regex("[\\p{Punct}।]+"), " ")
+            .replace(Regex("\\s+"), " ")
+        val words = low.split(" ").filter { it.isNotEmpty() }
         if (words.isEmpty()) return null
         val mode = MODE.containsMatchIn(low)
         val auto = AUTO.containsMatchIn(low)
         val scrW = SCROLLW.containsMatchIn(low)
-        // Reel commands are often spoken without the words "auto" or "mode".
-        // Treat "reel scroll karo" as a request to start reel mode, not as chat.
-        val reel = REELW.containsMatchIn(low) && scrW
+        val reelW = REELW.containsMatchIn(low)
+        val reel = reelW && scrW
         val scr = scrW && (auto || mode) && !reel
-        val on = ON.containsMatchIn(low); val off = OFF.containsMatchIn(low)
+        val on = ON.containsMatchIn(low)
+        val off = OFF.containsMatchIn(low)
         val ts = parseTime(raw)
         val d0 = parseDir(words)
-        if ((reel || scr) && off && !on) { val was = running() || pending != Kind.NONE; stop(); return if (was) "Mode off." else "Mode pehle se off hai." }
-        // While a mode is running, direction-only voice commands are one-shot actions.
-        if (running() && d0 != null && words.size <= 10 && (scrW || reel || words.size <= 2)) {
-            val v = parseVerb(words, kind)
-            if (ts != null && ts.repeat && kind == Kind.SCROLL) { dir = d0; verb = v; intervalMs = ts.ms; return "Theek hai, ab har " + fmt(ts.ms) + " mein " + v + " " + d0 + "." }
-            if (ts != null && !ts.repeat) { once(ts.ms, d0, v); return "Theek hai, " + fmt(ts.ms) + " baad ek baar " + v + " " + d0 + " karunga." }
-            return if (manual(d0, v)) "Ho gaya." else "Ye nahi ho paya."
+
+        if (running() && off && (auto || mode || scrW || reelW || words.size <= 3)) {
+            stop()
+            return "Auto mode off."
+        }
+        if (pending != Kind.NONE && SystemClock.elapsedRealtime() - pendingAt < 120_000L) {
+            if (CANCEL.containsMatchIn(low)) {
+                pending = Kind.NONE; pendingTs = null
+                return "Theek hai, auto mode shuru nahi kiya."
+            }
+            if (d0 != null && words.size <= 12) {
+                val k = pending
+                val pts = ts ?: pendingTs
+                pending = Kind.NONE; pendingTs = null
+                return begin(k, d0, if (k == Kind.REEL) "swipe" else parseVerb(words, k), pts)
+            }
+        } else if (pending != Kind.NONE) {
+            pending = Kind.NONE; pendingTs = null
+        }
+
+        if ((scr || reel) && on && !off && d0 == null) {
+            pending = if (reel) Kind.REEL else Kind.SCROLL
+            pendingTs = ts
+            pendingAt = SystemClock.elapsedRealtime()
+            return if (reel) "Reel, Shorts ya Video mode kis direction mein chalaun? Up, down, left ya right boliye."
+                else "Auto scroll/swipe kis direction mein karun? Up, down, left ya right boliye."
+        }
+        if ((scr || reel) && off && !on) {
+            val was = running() || pending != Kind.NONE
+            stop()
+            return if (was) "Mode off." else "Mode pehle se off hai."
         }
         if (reel && !off && (on || d0 != null || Regex("\\b(karo|kar do|chalao|start|shuru)\\b").containsMatchIn(low))) {
-            val dd = d0 ?: "down"
-            return begin(Kind.REEL, dd, "swipe", ts)
+            return begin(Kind.REEL, d0 ?: "down", "swipe", ts)
         }
         if (scr && !off && on) {
-            val dd = d0 ?: "down"
-            return begin(Kind.SCROLL, dd, parseVerb(words, Kind.SCROLL), ts)
-        }
-        if ((reel || scr) && !off && !on) return "Mode on ya off boliye.";
-        if (pending != Kind.NONE && SystemClock.elapsedRealtime() - pendingAt < 120_000L) {
-            if (CANCEL.containsMatchIn(low)) { pending = Kind.NONE; return "Theek hai, auto mode shuru nahi kiya." }
-            if (d0 != null && words.size <= 10) { val k = pending; val pts = ts ?: pendingTs; pending = Kind.NONE; pendingTs = null; return begin(k, d0, parseVerb(words, k), pts) }
+            if (d0 == null) {
+                pending = Kind.SCROLL; pendingTs = ts; pendingAt = SystemClock.elapsedRealtime()
+                return "Auto scroll/swipe kis direction mein karun? Up, down, left ya right boliye."
+            }
+            return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
         }
         if (running()) {
             if (ts != null && ts.repeat && d0 == null) {
-                if (kind == Kind.SCROLL) { intervalMs = ts.ms; return "Theek hai, ab har " + fmt(ts.ms) + " mein " + verb + " " + dir + "." }
-                reelFallbackMs = ts.ms; return "Theek hai. Video khatam hone ka pata na chale to ${fmt(ts.ms)} baad agla karunga."
+                if (kind == Kind.SCROLL) {
+                    intervalMs = ts.ms
+                    return "Theek hai, ab har " + fmt(ts.ms) + " mein " + verb + " " + dir + "."
+                }
+                reelFallbackMs = ts.ms
+                return "Theek hai. Video khatam hone ka pata na chale to ${fmt(ts.ms)} baad agla karunga."
             }
-            if (d0 != null && words.size <= 8 && (scrW || words.size <= 2)) {
+            if (d0 != null && words.size <= 12) {
                 val v = parseVerb(words, kind)
-                if (ts != null && ts.repeat && kind == Kind.SCROLL) { dir = d0; verb = v; intervalMs = ts.ms; return "Theek hai, ab har " + fmt(ts.ms) + " mein " + v + " " + d0 + "." }
-                if (ts != null && !ts.repeat) { once(ts.ms, d0, v); return "Theek hai, " + fmt(ts.ms) + " baad ek baar " + v + " " + d0 + " karunga." }
+                if (ts != null && ts.repeat && kind == Kind.SCROLL) {
+                    dir = d0; verb = v; intervalMs = ts.ms
+                    return "Theek hai, ab har " + fmt(ts.ms) + " mein " + v + " " + d0 + "."
+                }
+                if (ts != null && !ts.repeat) {
+                    once(ts.ms, d0, v)
+                    return "Theek hai, " + fmt(ts.ms) + " baad ek baar " + v + " " + d0 + " karunga."
+                }
                 return if (manual(d0, v)) "Ho gaya." else "Ye nahi ho paya."
             }
         }
-        if (!running() && pending == Kind.NONE && scrW && d0 != null && ts != null && words.size <= 10) {
-            if (ts.repeat) return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
-            if (AFTERW.containsMatchIn(low)) return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
+        if (!running() && pending == Kind.NONE && scrW && d0 != null && ts != null && words.size <= 12) {
+            if (ts.repeat || AFTERW.containsMatchIn(low))
+                return begin(Kind.SCROLL, d0, parseVerb(words, Kind.SCROLL), ts)
         }
         return null
     }
