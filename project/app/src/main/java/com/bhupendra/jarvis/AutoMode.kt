@@ -253,6 +253,7 @@ object AutoMode {
         // Keep a short visual history. Comparing a single frame with the first frame
         // misses most reels because their opening and ending frames are rarely alike.
         val frameHistory = ArrayList<Pair<Long, Long>>()
+        val visualPlayback = VisualPlaybackDetector()
         var lastHashAt = 0L
         val mediaEndDetector = MediaPlaybackEndDetector()
         var swipeFailures = 0
@@ -265,6 +266,7 @@ object AutoMode {
             lastProgress = null
             progressMoves = 0
             frameHistory.clear()
+            visualPlayback.reset()
             lastHashAt = 0L
             mediaEndDetector.reset()
             swipeFailures = 0
@@ -312,6 +314,8 @@ object AutoMode {
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
                     frameHistory.add(lastHashAt to h)
+                    // A moving video that reaches a sustained end frame can finish without a progress bar.
+                    if (visualPlayback.sample(lastHashAt, h)) done = true
                     // Compare a varied three-frame sequence, not one coincidentally similar frame.
                     if (ReelLoopDetector.hasRepeatedSequence(frameHistory)) done = true
                     while (frameHistory.size > 240) frameHistory.removeAt(0)
