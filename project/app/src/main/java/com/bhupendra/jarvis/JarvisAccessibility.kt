@@ -146,18 +146,30 @@ class JarvisAccessibility : AccessibilityService() {
     /** Playback position of the video (0..1) from its progress bar, when the app shows one. */
     fun videoProgress(): Float? {
         val root = rootInActiveWindow ?: return null
-        val sw = resources.displayMetrics.widthPixels
-        var best: Float? = null; var bestW = 0
+        val dm = resources.displayMetrics
+        val sw = dm.widthPixels
+        val sh = dm.heightPixels
+        var best: Float? = null
+        var bestW = 0
         walk(root) { n ->
             if (!n.isVisibleToUser) return@walk
             val ri = n.rangeInfo ?: return@walk
             val cls = n.className?.toString().orEmpty()
             if (!cls.contains("SeekBar") && !cls.contains("ProgressBar") && !cls.contains("Slider")) return@walk
-            val b = Rect(); n.getBoundsInScreen(b)
-            if (b.width() < sw * 0.4f) return@walk
+            val b = Rect()
+            n.getBoundsInScreen(b)
+            // A video timeline is a wide, thin horizontal control near the top or
+            // bottom edge. Ignore volume/brightness sliders and unrelated controls
+            // in the middle of the screen so they cannot disable no-progress fallback.
+            if (b.width() < sw * 0.4f || b.height() > sh * 0.08f) return@walk
+            val edgeTimeline = b.centerY() <= sh * 0.25f || b.centerY() >= sh * 0.68f
+            if (!edgeTimeline) return@walk
             val span = ri.max - ri.min
             if (span <= 0f) return@walk
-            if (b.width() > bestW) { bestW = b.width(); best = ((ri.current - ri.min) / span).coerceIn(0f, 1f) }
+            if (b.width() > bestW) {
+                bestW = b.width()
+                best = ((ri.current - ri.min) / span).coerceIn(0f, 1f)
+            }
         }
         return best
     }
