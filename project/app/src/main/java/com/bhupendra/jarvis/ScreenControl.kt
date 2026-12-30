@@ -26,7 +26,7 @@ object ScreenControl {
     fun parse(raw: String): Command? {
         val t = clean(raw)
         if (t.isEmpty() || t.length > 180) return null
-        if (Regex("^(?:read|show|describe|what is on|what's on) (?:the )?screen(?: now)?$|^(?:screen pe|screen par) kya hai$undefined|^screen dikhao$|^screen padho$|^(?:show|list) (?:the )?(?:buttons|controls) on screen$|^screen map$|^screen ke buttons dikhao$").matches(t))
+        if (Regex("^(?:read|show|describe|what is on|what's on) (?:the )?screen(?: now)?$|^(?:screen pe|screen par) kya hai$|^screen dikhao$|^screen padho$|^(?:show|list) (?:the )?(?:buttons|controls) on screen$|^screen map$|^screen ke buttons dikhao$").matches(t))
             return Command.Read
         if (Regex("^(?:go )?back$|^(?:peeche|wapas|vapas) jao$|^back karo$").matches(t))
             return Command.Back
