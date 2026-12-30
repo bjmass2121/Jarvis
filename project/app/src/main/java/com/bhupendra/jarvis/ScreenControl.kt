@@ -1,0 +1,103 @@
+package com.bhupendra.jarvis
+
+/**
+ * Fast, deterministic commands for the foreground app. Uses Android's Accessibility
+ * tree first; no network or model call is made. Only explicit screen-directed commands
+ * are handled here so existing device/app command routes keep their precedence.
+ */
+object ScreenControl {
+    sealed class Command {
+        object Read : Command()
+        object Back : Command()
+        object Forward : Command()
+        data class Tap(val target: String) : Command()
+        data class LongPress(val target: String) : Command()
+        data class Toggle(val target: String, val enabled: Boolean) : Command()
+        data class Open(val target: String) : Command()
+    }
+
+    private fun clean(s: String) = s.lowercase()
+        .replace(Regex("[,!?।]+"), " ")
+        .replace(Regex("\\s+"), " ").trim()
+
+    /** Pure parser, kept separate so command recognition can be unit-tested without Android. */
+    fun parse(raw: String): Command? {
+        val t = clean(raw)
+        if (t.isEmpty() || t.length > 180) return null
+        if (Regex("^(?:read|show|describe|what is on|what's on) (?:the )?screen(?: now)?$|^(?:screen pe|screen par) kya hai$|^screen dikhao$|^screen padho$").matches(t))
+            return Command.Read
+        if (Regex("^(?:go )?back$|^(?:peeche|wapas|vapas) jao$|^back karo$").matches(t))
+            return Command.Back
+        if (Regex("^(?:go )?forward$|^aage jao$|^forward karo$").matches(t))
+            return Command.Forward
+
+        Regex("^(?:long press|long tap) (?:on )?(.+)$").matchEntire(t)?.let {
+            return Command.LongPress(stripTarget(it.groupValues[1]))
+        }
+        Regex("^(?:tap|click|press|dabao|dabaao) (?:on )?(.+)$").matchEntire(t)?.let {
+            return Command.Tap(stripTarget(it.groupValues[1]))
+        }
+        Regex("^(.+?) (?:par|pe) (?:tap|click|dabao|dabaao)$").matchEntire(t)?.let {
+            return Command.Tap(stripTarget(it.groupValues[1]))
+        }
+
+        val toggle = Regex("^(?:turn|switch|set|enable|disable) (.+?) (on|off|enabled|disabled)$").matchEntire(t)
+            ?: Regex("^(on|off|enable|disable) (.+?)$").matchEntire(t)
+        if (toggle != null) {
+            val first = toggle.groupValues[1]
+            val second = toggle.groupValues[2]
+            val stateFirst = first in setOf("on", "off", "enable", "disable")
+            val target = stripTarget(if (stateFirst) second else first)
+            val state = if (stateFirst) first else second
+            if (target.isNotBlank() && target !in setOf("wifi", "wi fi", "bluetooth", "mobile data", "hotspot", "torch", "flashlight", "location", "airplane mode"))
+                return Command.Toggle(target, state == "on" || state == "enabled" || state == "enable")
+        }
+
+        Regex("^(?:open|show|go to|find) (.+?) (?:in this app|in the app|on this screen)$").matchEntire(t)?.let {
+            return Command.Open(stripTarget(it.groupValues[1]))
+        }
+        return null
+    }
+
+    private fun stripTarget(s: String): String = s
+        .replace(Regex("^(?:the|a|an) "), "")
+        .replace(Regex(" (?:button|option|switch|toggle)$"), "")
+        .trim()
+
+    fun handle(raw: String, acc: JarvisAccessibility?): String? {
+        val command = parse(raw) ?: return null
+        if (acc == null) return "Is screen-control command ke liye Setup mein Jarvis Control (Accessibility) on kijiye."
+        return when (command) {
+            Command.Read -> {
+                val screen = acc.readScreen().trim()
+                if (screen.isBlank()) "Abhi active app ki screen information nahi mil rahi."
+                else "Abhi screen par ye dikh raha hai:\\n" + screen.take(7000)
+            }
+            Command.Back -> if (acc.key("back")) "Back kiya." else "Back action nahi ho paya."
+            Command.Forward -> if (acc.clickTextOrOpenMenu("forward") || acc.clickTextOrOpenMenu("next"))
+                "Forward action kiya." else "Is screen par Forward/Next control nahi mila."
+            is Command.Tap -> if (command.target.isBlank()) null
+                else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' par tap kiya."
+                else "'${command.target}' control current screen ya uske menu mein nahi mila."
+            is Command.LongPress -> if (command.target.isBlank()) null
+                else if (acc.longPress(command.target)) "'${command.target}' long-press kiya."
+                else "'${command.target}' current screen par nahi mila."
+            is Command.Open -> if (command.target.isBlank()) null
+                else if (acc.clickTextOrOpenMenu(command.target)) "'${command.target}' khol diya."
+                else "'${command.target}' current app ke visible controls ya common menu mein nahi mila."
+            is Command.Toggle -> {
+                var result = acc.flipSwitch(listOf(command.target), command.enabled)
+                if (result == 0 && acc.clickTextOrOpenMenu(command.target)) {
+                    Thread.sleep(180)
+                    result = acc.flipSwitch(listOf(command.target), command.enabled)
+                }
+                when (result) {
+                    1 -> "'${command.target}' ${if (command.enabled) "ON" else "OFF"} kar diya; state verify hui."
+                    2 -> "'${command.target}' pehle se ${if (command.enabled) "ON" else "OFF"} hai."
+                    -1 -> "'${command.target}' ka switch mila, lekin nayi state verify nahi hui."
+                    else -> "'${command.target}' ka switch current screen ya uske khole gaye page par nahi mila."
+                }
+            }
+        }
+    }
+}
