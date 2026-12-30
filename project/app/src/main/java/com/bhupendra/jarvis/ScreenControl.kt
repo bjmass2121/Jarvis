@@ -42,17 +42,23 @@ object ScreenControl {
         }
 
         val context = "(?: in this app| in the app| on this screen)?"
-        val toggle = Regex("^(?:turn|switch|set) (.+?) (on|off|enabled|disabled)$" + context + "|^(?:enable|disable) (.+?)$" + context).matchEntire(t)
-            ?: Regex("^(on|off|enable|disable) (.+?)$" + context).matchEntire(t)
-        if (toggle != null) {
-            val first = toggle.groupValues[1]
-            val second = toggle.groupValues[2]
-            val stateFirst = first in setOf("on", "off", "enable", "disable")
-            val target = stripTarget(if (stateFirst) second else first)
-            val state = if (stateFirst) first else second
-            if (target.isNotBlank() && target !in setOf("wifi", "wi fi", "bluetooth", "mobile data", "hotspot", "torch", "flashlight", "location", "airplane mode"))
-                return Command.Toggle(target, state == "on" || state == "enabled" || state == "enable")
+        val setForm = Regex("^(?:turn|switch|set) (.+?) (on|off|enabled|disabled)" + context + "$").matchEntire(t)
+        val simpleForm = Regex("^(enable|disable|on|off) (.+?)" + context + "$").matchEntire(t)
+        val target: String?
+        val state: String?
+        if (setForm != null) {
+            target = stripTarget(setForm.groupValues[1])
+            state = setForm.groupValues[2]
+        } else if (simpleForm != null) {
+            state = simpleForm.groupValues[1]
+            target = stripTarget(simpleForm.groupValues[2])
+        } else {
+            target = null
+            state = null
         }
+        if (!target.isNullOrBlank() && state != null &&
+            target !in setOf("wifi", "wi fi", "bluetooth", "mobile data", "hotspot", "torch", "flashlight", "location", "airplane mode"))
+            return Command.Toggle(target, state == "on" || state == "enabled" || state == "enable")
 
         Regex("^(?:open|show|go to|find) (.+?) (?:in this app|in the app|on this screen)$").matchEntire(t)?.let {
             return Command.Open(stripTarget(it.groupValues[1]))
