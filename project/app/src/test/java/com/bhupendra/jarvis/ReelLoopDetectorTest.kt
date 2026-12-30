@@ -75,9 +75,18 @@ class ReelLoopDetectorTest {
         assertFalse(ReelLoopDetector.hasRepeatedSequence(samples))
     }
 
-    @Test fun requiresAtLeastEightSamples() {
+    @Test fun detectsARepeatedSequenceAfterOnePlaybackCycle() {
+        val samples = listOf(
+            0L to sequence[0], 500L to sequence[1], 1_000L to sequence[2],
+            3_000L to sequence[0], 3_500L to sequence[1], 4_000L to sequence[2]
+        )
+        assertTrue(ReelLoopDetector.hasRepeatedSequence(samples))
+    }
+
+    @Test fun requiresSixSamplesForAThreeFrameMatch() {
         assertFalse(ReelLoopDetector.hasRepeatedSequence(
-            listOf(0L to 0L, 1L to 1L, 2L to 2L, 3L to 3L, 5_000L to 0L, 6_000L to 1L, 7_000L to 2L)
+            listOf(0L to sequence[0], 500L to sequence[1], 1_000L to sequence[2],
+                3_000L to sequence[0], 3_500L to sequence[1])
         ))
     }
     @Test fun rejectsMatchingFramesWhenTheirOrderIsReversed() {
