@@ -15,6 +15,13 @@ class VisualPlaybackDetectorTest {
         assertTrue(detector.sample(3_000L, -1L))
     }
 
+    @Test fun transientStillFrameDoesNotTriggerAfterOnlyThreeSeconds() {
+        val detector = VisualPlaybackDetector(stillDurationMs = 5_000L, minimumStillSamples = 6)
+        assertFalse(detector.sample(0L, 0L))
+        assertFalse(detector.sample(500L, -1L))
+        for (i in 2..9) assertFalse(detector.sample(i * 500L, -1L))
+    }
+
     @Test fun staticMusicArtworkIsNotMistakenForAnEndFrame() {
         val detector = VisualPlaybackDetector()
         repeat(20) { i -> assertFalse(detector.sample(i * 500L, 0x1234L)) }
