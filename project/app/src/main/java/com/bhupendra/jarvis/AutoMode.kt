@@ -293,6 +293,8 @@ object AutoMode {
         var lastSwipe = SystemClock.elapsedRealtime()
         var nearEndSince = 0L
         var lastProgress: Float? = null
+        var progressBarSeen = false
+        var progressHasAdvanced = false
         // Keep a short visual history. Comparing a single frame with the first frame
         // misses most reels because their opening and ending frames are rarely alike.
         val frameHistory = ArrayList<Pair<Long, Long>>()
@@ -307,6 +309,8 @@ object AutoMode {
             lastSwipe = now
             nearEndSince = 0L
             lastProgress = null
+            progressBarSeen = false
+            progressHasAdvanced = false
             frameHistory.clear()
             visualPlayback.reset()
             lastHashAt = 0L
@@ -335,31 +339,52 @@ object AutoMode {
             }
             val p = if (done) null else acc.videoProgress()
             if (p != null) {
+                // A real progress bar is the authoritative signal for this reel.
+                // Never let audio gaps, a visually static frame, or a coincidental
+                // repeated fingerprint override a still-playing progress bar.
+                progressBarSeen = true
                 val previous = lastProgress
-                if (previous == null || kotlin.math.abs(p - previous) >= 0.01f) {
+                if (previous == null) {
                     lastProgress = p
+                } else {
+                    val delta = p - previous
+                    if (delta >= 0.012f) progressHasAdvanced = true
+                    if (delta <= -0.15f) {
+                        progressHasAdvanced = false
+                        nearEndSince = 0L
+                    }
+                    if (kotlin.math.abs(delta) >= 0.004f) lastProgress = p
                 }
-                // Require the selected playback bar to remain effectively complete;
-                // do not require a fixed number of progress updates before tracking it.
-                if (p >= 0.995f) {
+                // Completion is accepted only after observed forward progress and a
+                // sustained near-end value; a stale/initial 100% bar cannot trigger it.
+                if (progressHasAdvanced && p >= 0.985f && since >= 3_500L) {
                     if (nearEndSince == 0L) nearEndSince = now
-                    if (since > 1800L && now - nearEndSince >= 1_200L) done = true
+                    if (now - nearEndSince >= 1_200L) done = true
                 } else {
                     nearEndSince = 0L
                 }
             }
-            // Static artwork reels cannot be timed from pixels. Track a sustained media-audio
-            // session and advance only after playback has genuinely gone quiet.
-            if (!done && since >= 900 && mediaEndDetector.sample(now, acc.mediaAudioActive())) done = true
-            if (!done && since >= 600 && now - lastHashAt >= 350) {
+            // No progress bar: use independent media/visual end signals. These
+            // fallbacks are deliberately disabled as soon as a progress bar has
+            // been observed for the current reel.
+            if (!done && !progressBarSeen && since >= 1_500L &&
+                mediaEndDetector.sample(now, acc.mediaAudioActive())) done = true
+            if (!done && !progressBarSeen && since >= 1_000L && now - lastHashAt >= 350L) {
                 val h = acc.frameHash()
                 lastHashAt = SystemClock.elapsedRealtime()
                 if (h != null) {
                     frameHistory.add(lastHashAt to h)
                     // A moving video that reaches a sustained end frame can finish without a progress bar.
                     if (visualPlayback.sample(lastHashAt, h)) done = true
-                    // Compare a varied three-frame sequence, not one coincidentally similar frame.
-                    if (ReelLoopDetector.hasRepeatedSequence(frameHistory)) done = true
+                    // A loop is evidence of completion only after a longer observation
+                    // window, with a stricter fingerprint match to avoid early false positives.
+                    if (since >= 7_000L && ReelLoopDetector.hasRepeatedSequence(
+                            frameHistory,
+                            minimumGapMs = 6_000L,
+                            maximumFrameDistance = 6,
+                            minimumSequenceDiversity = 12,
+                            timeOffsetToleranceMs = 500L
+                        )) done = true
                     while (frameHistory.size > 240) frameHistory.removeAt(0)
                 }
             }
