@@ -95,7 +95,7 @@ class WakeWord(private val onWake: () -> Unit) {
             try {
                 if (model == null) model = Model(dir(c).absolutePath)
                 if (!active) return@thread
-                val r = Recognizer(model, 16000f, "[\"jarvis\", \"travis\", \"harvest\", \"service\", \"marvin\", \"garbage\", \"nervous\", \"[unk]\"]")
+                val r = Recognizer(model, 16000f, "[\\"jarvis\\", \\"javis\\"]")
                 r.setWords(true); r.setPartialWords(true)
                 rec = r
                 val s = SpeechService(r, 16000f)
