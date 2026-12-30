@@ -2,13 +2,12 @@ package com.bhupendra.jarvis
 
 /**
  * Detects the end of audio-backed reels whose artwork may remain static.
- * Short pauses and speech/music gaps are common during playback. Require a
- * substantially longer quiet period after a confirmed active session before
- * treating audio inactivity as an end signal.
+ * A brief audio gap is ignored; audio must first remain active long enough
+ * to be considered a real playback session, then remain silent to signal end.
  */
 internal class MediaPlaybackEndDetector(
-    private val minimumActiveMs: Long = 1_500L,
-    private val silenceToEndMs: Long = 5_000L
+    private val minimumActiveMs: Long = 900L,
+    private val silenceToEndMs: Long = 2_200L
 ) {
     private var activeSince = 0L
     private var silentSince = 0L
