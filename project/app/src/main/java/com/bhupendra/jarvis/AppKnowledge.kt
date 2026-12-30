@@ -10,6 +10,7 @@ object AppKnowledge {
     private val lock = Any()
     private val cache = HashMap<String, JSONObject>()
     @Volatile private var lastLearn = 0L
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val dir: File get() = File(JarvisApp.app.filesDir, "appknow").also { it.mkdirs() }
     private fun file(pkg: String) = File(dir, pkg.filter { it.isLetterOrDigit() || it == '.' || it == '_' } + ".json")
 
@@ -28,15 +29,22 @@ object AppKnowledge {
 
     fun scheduleLearn(acc: JarvisAccessibility) {
         if (!enabled) return
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastLearn < 5000) return
-        lastLearn = now
-        Thread { try { learn(acc) } catch (_: Exception) { } }.start()
+        // Accessibility window/node APIs belong on the service's main thread. Take a
+        // small immutable snapshot there, then do disk/JSON work off the UI thread.
+        main.post {
+            if (!enabled) return@post
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastLearn < 5000) return@post
+            lastLearn = now
+            val snapshot = try { acc.controlsSnapshot() } catch (_: Exception) { return@post }
+            val (pkg, items) = snapshot
+            if (skip(pkg) || items.isEmpty()) return@post
+            Thread { try { learn(pkg, items) } catch (_: Exception) { } }
+                .apply { isDaemon = true; name = "app-knowledge-save"; start() }
+        }
     }
 
-    private fun learn(acc: JarvisAccessibility) {
-        val (pkg, items) = acc.controlsSnapshot()
-        if (skip(pkg) || items.isEmpty()) return
+    private fun learn(pkg: String, items: List<Triple<String, Boolean, Boolean>>) {
         synchronized(lock) {
             val o = load(pkg); val c = o.getJSONObject("controls")
             for ((label, visible, toggle) in items) {
