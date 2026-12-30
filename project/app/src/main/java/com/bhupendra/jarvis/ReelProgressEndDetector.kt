@@ -3,6 +3,7 @@ package com.bhupendra.jarvis
 /**
  * Accepts a progress bar as playback evidence only after it has visibly advanced.
  * A stale/foreign seek bar that starts near 100% cannot finish a reel.
+ * Completion is latched until the next reel resets this detector.
  */
 internal class ReelProgressEndDetector(
     private val minimumPlaybackMs: Long = 1_800L,
