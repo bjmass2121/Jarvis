@@ -27,6 +27,9 @@ class ScreenControlTest {
         assertEquals(ScreenControl.Command.Toggle("dark theme", true), on)
         val off = ScreenControl.parse("disable notifications")
         assertEquals(ScreenControl.Command.Toggle("notifications", false), off)
+        assertEquals(ScreenControl.Command.Toggle("dark theme", true), ScreenControl.parse("turn on dark theme"))
+        assertEquals(ScreenControl.Command.Toggle("dark theme", false), ScreenControl.parse("turn off dark theme"))
+        assertEquals(ScreenControl.Command.Toggle("dark theme", true), ScreenControl.parse("set dark theme to on"))
         assertNull(ScreenControl.parse("turn wifi on"))
         assertNull(ScreenControl.parse("turn bluetooth off"))
     }

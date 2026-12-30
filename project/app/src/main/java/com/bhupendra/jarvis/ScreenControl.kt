@@ -49,18 +49,32 @@ object ScreenControl {
 
         val context = "(?: in this app| in the app| on this screen)?"
         val setForm = Regex("^(?:turn|switch|set) (.+?) (on|off|enabled|disabled)" + context + "$").matchEntire(t)
+        val stateFirstForm = Regex("^(?:turn|switch) (on|off|enable|disable) (.+?)" + context + "$").matchEntire(t)
+        val setToForm = Regex("^set (.+?) to (on|off|enabled|disabled)" + context + "$").matchEntire(t)
         val simpleForm = Regex("^(enable|disable|on|off) (.+?)" + context + "$").matchEntire(t)
         val target: String?
         val state: String?
-        if (setForm != null) {
-            target = stripTarget(setForm.groupValues[1])
-            state = setForm.groupValues[2]
-        } else if (simpleForm != null) {
-            state = simpleForm.groupValues[1]
-            target = stripTarget(simpleForm.groupValues[2])
-        } else {
-            target = null
-            state = null
+        when {
+            setToForm != null -> {
+                target = stripTarget(setToForm.groupValues[1])
+                state = setToForm.groupValues[2]
+            }
+            setForm != null -> {
+                target = stripTarget(setForm.groupValues[1])
+                state = setForm.groupValues[2]
+            }
+            stateFirstForm != null -> {
+                state = stateFirstForm.groupValues[1]
+                target = stripTarget(stateFirstForm.groupValues[2])
+            }
+            simpleForm != null -> {
+                state = simpleForm.groupValues[1]
+                target = stripTarget(simpleForm.groupValues[2])
+            }
+            else -> {
+                target = null
+                state = null
+            }
         }
         if (!target.isNullOrBlank() && state != null &&
             target !in setOf("wifi", "wi fi", "bluetooth", "mobile data", "hotspot", "torch", "flashlight", "location", "airplane mode"))
