@@ -55,6 +55,10 @@ object ScreenControl {
         val target: String?
         val state: String?
         when {
+            setToForm != null -> {
+                target = stripTarget(setToForm.groupValues[1])
+                state = setToForm.groupValues[2]
+            }
             setForm != null -> {
                 target = stripTarget(setForm.groupValues[1])
                 state = setForm.groupValues[2]
@@ -62,10 +66,6 @@ object ScreenControl {
             stateFirstForm != null -> {
                 state = stateFirstForm.groupValues[1]
                 target = stripTarget(stateFirstForm.groupValues[2])
-            }
-            setToForm != null -> {
-                target = stripTarget(setToForm.groupValues[1])
-                state = setToForm.groupValues[2]
             }
             simpleForm != null -> {
                 state = simpleForm.groupValues[1]
