@@ -2,19 +2,22 @@ package com.bhupendra.jarvis
 
 /**
  * Detects the end of audio-backed reels whose artwork may remain static.
- * A brief audio gap is ignored; audio must first remain active long enough
- * to be considered a real playback session, then remain silent to signal end.
+ * Audio must be observed for a sustained period, then remain silent long
+ * enough to distinguish the actual end from short gaps in music or speech.
  */
 internal class MediaPlaybackEndDetector(
-    private val minimumActiveMs: Long = 900L,
-    private val silenceToEndMs: Long = 2_200L
+    private val minimumActiveMs: Long = 1_200L,
+    private val silenceToEndMs: Long = 4_000L,
+    private val activeGapToleranceMs: Long = 600L
 ) {
     private var activeSince = 0L
+    private var lastActiveAt = 0L
     private var silentSince = 0L
     private var confirmedPlayback = false
 
     fun reset() {
         activeSince = 0L
+        lastActiveAt = 0L
         silentSince = 0L
         confirmedPlayback = false
     }
@@ -22,12 +25,20 @@ internal class MediaPlaybackEndDetector(
     fun sample(nowMs: Long, active: Boolean): Boolean {
         if (active) {
             if (activeSince == 0L) activeSince = nowMs
+            lastActiveAt = nowMs
             silentSince = 0L
             if (nowMs - activeSince >= minimumActiveMs) confirmedPlayback = true
             return false
         }
-        activeSince = 0L
-        if (!confirmedPlayback) return false
+
+        if (!confirmedPlayback) {
+            if (activeSince != 0L && nowMs - lastActiveAt > activeGapToleranceMs) {
+                activeSince = 0L
+                lastActiveAt = 0L
+            }
+            return false
+        }
+
         if (silentSince == 0L) silentSince = nowMs
         return nowMs - silentSince >= silenceToEndMs
     }
